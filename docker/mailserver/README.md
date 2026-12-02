@@ -72,8 +72,8 @@ An application started on the host instead uses `SMTP_HOST=127.0.0.1` and
 
 Send feedback from the website, or use its GraphQL endpoint at `/api`:
 
-1. Call `createChatToken(data: { channel: feedback })` to obtain a token.
-2. Call `submitFeedback(data: { token: "...", contacts: "Local test", message: "Unique test marker" })`.
+1. Получите общий токен сайта через `createAccessToken`.
+2. Вызовите `submitFeedback(data: { token: "...", requestId: "unique-request-id", contacts: "Local test", message: "Unique test marker" })`. При повторе той же отправки сохраняйте `requestId`.
 3. Find that marker in MailHog. Verify sender, recipient and message contents.
 4. Check the Postfix log for `relay=mailhog` and `status=sent`, and the queue for
    undelivered messages:

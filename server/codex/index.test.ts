@@ -1,4 +1,8 @@
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { createToken } from '../schema/types/User/helpers/auth'
+import type { UserRecord } from '../schema/types/User/interfaces'
+import { createDatabase, migrateDatabase } from '../database'
+import { ChatStorage } from '../chat/storage'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import express from 'express'
 import { createServer, type Server } from 'node:http'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -7,6 +11,7 @@ import { join } from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { setupCodexChat } from './index'
 
+let storage: ChatStorage
 let appServer: Server
 let rpc: WebSocketServer
 let directory: string
@@ -19,6 +24,9 @@ const methods: string[] = []
 const previous = { ...process.env }
 
 beforeEach(async () => {
+  const database = createDatabase()
+  await migrateDatabase(database)
+  storage = new ChatStorage(database)
   directory = await mkdtemp(join(tmpdir(), 'codex-chat-test-'))
   await writeFile(join(directory, 'secret'), 'codex-test-secret')
   process.env.CODEX_TRANSPORT_TOKEN_FILE = join(directory, 'secret')
@@ -102,7 +110,7 @@ beforeEach(async () => {
     })
   })
   const app = express()
-  setupCodexChat(app)
+  setupCodexChat(app, storage)
   appServer = createServer(app)
   await new Promise<void>((resolve) =>
     appServer.listen(0, '127.0.0.1', resolve),
@@ -133,17 +141,18 @@ afterEach(async () => {
     }
   }
   await rm(directory, { recursive: true, force: true })
+  await storage.database.destroy()
+  vi.unstubAllEnvs()
 })
 
 async function token(): Promise<string> {
-  const response = await fetch(`${base}/token`, { method: 'POST' })
-  return ((await response.json()) as { token: string }).token
+  return createToken(null, storage.database)
 }
 
 function send(value: string): Promise<Response> {
   return fetch(base, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'dialog-token': value },
+    headers: { 'Content-Type': 'application/json', 'access-token': value },
     body: JSON.stringify({ message: 'Привет' }),
   })
 }
@@ -171,4 +180,65 @@ it('не открывает соединение при выдаче токен�
   expect(methods.filter((method) => method === 'thread/resume')).toHaveLength(1)
   expect(connections).toBe(3)
   await expect.poll(() => openConnections).toBe(0)
+})
+
+it.each(['guest', 'user', 'invalid-user-token'] as const)(
+  'учитывает Codex в общей истории: %s',
+  async (kind) => {
+    vi.stubEnv('JWT_SECRET', 'codex-user-auth-test')
+    const accessToken = await token()
+    let authorization: string | undefined
+    if (kind === 'user') {
+      const [user] = await storage
+        .database<UserRecord>('User')
+        .insert({ id: 'visitor' })
+        .returning('*')
+
+      authorization = `Bearer ${await createToken(user, storage.database)}`
+    } else if (kind === 'invalid-user-token') {
+      authorization = 'Bearer invalid'
+    }
+    const response = await fetch(base, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'access-token': accessToken,
+        ...(authorization ? { Authorization: authorization } : {}),
+      },
+      body: JSON.stringify({ message: 'Вопрос', stream: false }),
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      success: true,
+      content: 'Ответ',
+    })
+    const id = await storage.resolveDialogue(accessToken)
+    const userId = kind === 'user' ? 'visitor' : null
+    expect(
+      await storage.database('ChatDialogue').where({ id }).first('userId'),
+    ).toEqual({ userId })
+    expect(
+      await storage
+        .database('ChatMessage')
+        .where({ chatDialogueId: id })
+        .orderBy('sequence')
+        .select('role', 'userId'),
+    ).toEqual([
+      { role: 'user', userId },
+      { role: 'assistant', userId },
+    ])
+    expect(
+      await storage.database('CodexDialog').where({ chatDialogueId: id }),
+    ).toHaveLength(1)
+  },
+)
+
+it('отклоняет неверный общий токен до записи сообщений и подключения к Codex', async () => {
+  const response = await send('invalid')
+  expect(response.status).toBe(401)
+  expect(await response.json()).toMatchObject({ code: 'INVALID_ACCESS_TOKEN' })
+  expect(await storage.listDialogues()).toEqual([])
+  expect(await storage.listMessages()).toEqual([])
+  expect(connections).toBe(0)
 })

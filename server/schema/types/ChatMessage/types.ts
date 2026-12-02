@@ -18,6 +18,7 @@ export const ChatMessage = builder.objectRef<Message>('ChatMessage').implement({
       nullable: true,
       resolve: (message) => message.usage,
     }),
+    userId: t.exposeString('userId', { nullable: true }),
     id: t.exposeString('id', { nullable: true }),
     createdAt: t.exposeString('createdAt', { nullable: true }),
     role: t.exposeString('role', { nullable: false }),

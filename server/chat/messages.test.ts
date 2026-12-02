@@ -1,3 +1,5 @@
+import { createToken } from '../schema/types/User/helpers/auth'
+import { requireDialogue } from './testing/requireDialogue'
 import { errorReporter } from '../errorLogging'
 import { randomUUID } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -23,7 +25,11 @@ async function setup() {
   await migrateDatabase(database)
   databases.push(database)
   const storage = new ChatStorage(database)
-  const chatId = (await storage.issue()).split('.')[0]
+  const chatDialogueId = await requireDialogue(
+    storage,
+    await createToken(null, storage.database),
+  )
+
   await database('User').insert([
     { id: 'first', sudo: 1, email: 'first@example.test' },
     { id: 'second', sudo: 1, email: 'second@example.test' },
@@ -37,7 +43,7 @@ async function setup() {
 
   return {
     storage,
-    chatId,
+    chatDialogueId,
     send,
     service: createChatMessages({ storage, sendNotify: send }),
   }
@@ -49,13 +55,13 @@ afterEach(async () => {
 })
 
 it('notifies every admin with an email once for concurrent first messages', async () => {
-  const { storage, chatId, send, service } = await setup()
+  const { storage, chatDialogueId, send, service } = await setup()
   const incoming = message()
   await Promise.all([
-    service.receive(chatId, incoming, origin),
-    service.receive(chatId, message(start + 1), origin),
+    service.receive(chatDialogueId, incoming, origin),
+    service.receive(chatDialogueId, message(start + 1), origin),
   ])
-  expect(await storage.read(chatId)).toHaveLength(2)
+  expect(await storage.read(chatDialogueId)).toHaveLength(2)
   expect(send).toHaveBeenCalledTimes(2)
   expect(send.mock.calls.map(([input]) => input.to).sort()).toEqual([
     'first@example.test',
@@ -65,16 +71,16 @@ it('notifies every admin with an email once for concurrent first messages', asyn
     id: incoming.id,
     subject: 'New chat conversation',
     text: expect.stringContaining(
-      `${origin}/admin-panel/chat/dialogues/${chatId}`,
+      `${origin}/admin-panel/chat/dialogues/${chatDialogueId}`,
     ),
   })
   expect(send.mock.calls[0][0].text).toContain(incoming.content)
 })
 
 it('uses the last dialogue message and a strict inactivity threshold across service instances', async () => {
-  const { storage, chatId, send } = await setup()
-  await storage.append(chatId, message(start))
-  await storage.append(chatId, {
+  const { storage, chatDialogueId, send } = await setup()
+  await storage.append(chatDialogueId, message(start))
+  await storage.append(chatDialogueId, {
     ...message(start + 2 * hour),
     role: 'assistant',
   })
@@ -84,30 +90,36 @@ it('uses the last dialogue message and a strict inactivity threshold across serv
   })
 
   // More than three hours since the user message, exactly three since the reply.
-  await service.receive(chatId, message(start + 5 * hour), origin)
+  await service.receive(chatDialogueId, message(start + 5 * hour), origin)
   expect(send).not.toHaveBeenCalled()
-  await service.receive(chatId, message(start + 8 * hour + 1), origin)
+  await service.receive(chatDialogueId, message(start + 8 * hour + 1), origin)
   expect(send).toHaveBeenCalledTimes(2)
   expect(send.mock.calls[0][0].subject).toBe('Chat conversation resumed')
 })
 
 it('supports a custom interval and disables only chat notifications', async () => {
-  const { storage, chatId, send, service } = await setup()
+  const { storage, chatDialogueId, send, service } = await setup()
   vi.stubEnv('CHAT_EMAIL_NOTIFICATIONS_ENABLED', 'false')
-  await service.receive(chatId, message(), origin)
+  await service.receive(chatDialogueId, message(), origin)
   expect(send).not.toHaveBeenCalled()
   vi.stubEnv('CHAT_EMAIL_NOTIFICATIONS_ENABLED', 'true')
   vi.stubEnv('CHAT_EMAIL_NOTIFICATIONS_INTERVAL_HOURS', '0.5')
-  await service.receive(chatId, message(start + hour), origin)
+  await service.receive(chatDialogueId, message(start + hour), origin)
   expect(send).toHaveBeenCalledTimes(2)
-  const feedbackId = (await storage.issue('feedback')).split('.')[0]
+  const feedbackId = await requireDialogue(
+    storage,
+    await createToken(null, storage.database),
+    undefined,
+    'feedback',
+  )
+
   await service.receive(feedbackId, message(), origin)
   expect(send).toHaveBeenCalledTimes(2)
   expect(await storage.read(feedbackId)).toHaveLength(1)
 })
 
 it('does not await SMTP and isolates a failed recipient from other admins', async () => {
-  const { storage, chatId, send, service } = await setup()
+  const { storage, chatDialogueId, send, service } = await setup()
   const failure = new Error('SMTP unavailable')
   const log = vi
     .spyOn(errorReporter, 'error')
@@ -121,12 +133,12 @@ it('does not await SMTP and isolates a failed recipient from other admins', asyn
       }),
   )
   try {
-    await service.receive(chatId, message(), origin)
+    await service.receive(chatDialogueId, message(), origin)
     expect(send).toHaveBeenCalledTimes(2)
-    expect(await storage.read(chatId)).toHaveLength(1)
+    expect(await storage.read(chatDialogueId)).toHaveLength(1)
     expect(log).toHaveBeenCalledExactlyOnceWith(
       'Chat notification delivery failed',
-      expect.objectContaining({ chatId, to: 'first@example.test' }),
+      expect.objectContaining({ chatDialogueId, to: 'first@example.test' }),
       failure,
     )
   } finally {
@@ -135,13 +147,13 @@ it('does not await SMTP and isolates a failed recipient from other admins', asyn
 })
 
 it('does not notify when message persistence fails', async () => {
-  const { storage, chatId, send, service } = await setup()
+  const { storage, chatDialogueId, send, service } = await setup()
   vi.spyOn(storage, 'appendUserMessage').mockRejectedValueOnce(
     new Error('disk full'),
   )
-  await expect(service.receive(chatId, message(), origin)).rejects.toThrow(
-    'disk full',
-  )
+  await expect(
+    service.receive(chatDialogueId, message(), origin),
+  ).rejects.toThrow('disk full')
   expect(send).not.toHaveBeenCalled()
-  expect(await storage.read(chatId)).toEqual([])
+  expect(await storage.read(chatDialogueId)).toEqual([])
 })

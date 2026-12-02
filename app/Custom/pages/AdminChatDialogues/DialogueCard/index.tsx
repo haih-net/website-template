@@ -12,7 +12,7 @@ type DialogueCardProps = {
 
 export const DialogueCard: React.FC<DialogueCardProps> = ({ dialogue }) => {
   const { data, loading, error } = useChatMessagesQuery({
-    variables: { chatId: dialogue.chatId },
+    variables: { chatDialogueId: dialogue.id },
     fetchPolicy: 'network-only',
   })
 
@@ -28,9 +28,9 @@ export const DialogueCard: React.FC<DialogueCardProps> = ({ dialogue }) => {
           {dialogue.channel === 'feedback' ? 'Форма обратной связи' : 'ИИ-чат'}
         </span>
         <Link
-          to={`/admin-panel/chat/dialogues/${dialogue.chatId}`}
-          title={`Открыть диалог: ${dialogue.chatId}`}
-          aria-label={`Открыть диалог: ${dialogue.chatId}`}
+          to={`/admin-panel/chat/dialogues/${dialogue.id}`}
+          title={`Открыть диалог: ${dialogue.id}`}
+          aria-label={`Открыть диалог: ${dialogue.id}`}
         >
           <CalendarDays size={18} aria-hidden="true" />
           <time dateTime={dialogue.createdAt}>{dialogue.createdAt}</time>

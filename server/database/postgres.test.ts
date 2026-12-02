@@ -1,3 +1,5 @@
+import { createToken } from '../schema/types/User/helpers/auth'
+import { requireDialogue } from '../chat/testing/requireDialogue'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import knex from 'knex'
@@ -91,17 +93,17 @@ it.skipIf(!process.env.TEST_DATABASE_URL)(
       ).rejects.toThrow('rollback')
       expect(await db('User').where('id', 'rolled-back')).toHaveLength(0)
       const storage = new ChatStorage(db)
-      const token = await storage.issue()
-      const chatId = token.split('.')[0]
-      expect(await storage.verify(`Bearer ${token}`)).toBe(chatId)
-      await storage.appendUserMessage(chatId, {
+      const token = await createToken(null, storage.database)
+      const chatDialogueId = await requireDialogue(storage, token)
+      expect(await storage.resolveDialogue(token)).toBe(chatDialogueId)
+      await storage.appendUserMessage(chatDialogueId, {
         id: 'message',
         role: 'user',
         content: 'hello',
         createdAt: new Date().toISOString(),
       })
       expect(await storage.listDialogues()).toHaveLength(1)
-      expect(await storage.read(chatId)).toHaveLength(1)
+      expect(await storage.read(chatDialogueId)).toHaveLength(1)
       const event = {
         eventId: 'page.viewed' as const,
         status: 'failed' as const,
@@ -185,7 +187,13 @@ it.skipIf(!process.env.TEST_DATABASE_URL)(
       }
       await migrateDatabase(db)
       expect(await db.schema.hasTable('User')).toBe(true)
-      expect(await db('knex_migrations')).toHaveLength(1)
+      expect(await db('knex_migrations').orderBy('name').pluck('name')).toEqual(
+        [
+          '20261108000000_initial.mjs',
+          '20261115000000_call_rooms.mjs',
+          '20261202000000_access_tokens.mjs',
+        ],
+      )
       expect(await admin.schema.hasTable('knex_migrations')).toBe(
         maintenanceHadMigrations,
       )

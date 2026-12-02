@@ -1,3 +1,4 @@
+import { createContext } from '../context'
 import express, { type Express, type Request, type Response } from 'express'
 import { logDevError } from '../errorLogging'
 import { ChatStorage, chatStorage } from './storage'
@@ -23,8 +24,8 @@ export const setupChat = ({
     express.json({ limit: '256kb' }),
     async (req: Request, res: Response): Promise<void> => {
       res.setHeader('Cache-Control', 'no-store, no-transform')
-      let chatId: string | undefined
-      const token = req.get('dialog-token')
+      let chatDialogueId: string | undefined
+      const token = req.get('access-token')
       if (
         typeof req.body?.message !== 'string' ||
         !req.body.message.trim() ||
@@ -52,21 +53,23 @@ export const setupChat = ({
       res.on('close', disconnect)
       const delivery = createChatResponse(res, stream, controller.signal)
       try {
+        const { currentUser } = await createContext(req, storage.database)
         const context = createAgentContext({
+          userId: currentUser?.id,
           storage,
           pageUrl,
           authorization: req.headers.authorization,
           signal: controller.signal,
           endpoint: `http://127.0.0.1:${req.socket.localPort}/api`,
           receive: (message, context) =>
-            chatMessages.receive(context.chatId, message, origin),
+            chatMessages.receive(context.chatDialogueId, message, origin),
         })
 
         const result = await agent.run(req.body.message, token, context, {
           stream,
           onEvent: async (event, signal) => {
             if (event.type === 'authenticated') {
-              chatId = event.chatId
+              chatDialogueId = event.chatDialogueId
             }
             await delivery.event(event, signal)
           },
@@ -77,7 +80,7 @@ export const setupChat = ({
           await delivery.finish(result)
         } catch (error) {
           logDevError('chat.request', error, {
-            chatId,
+            chatDialogueId,
             answerId: result.id,
             stage: stream ? 'finish_stream' : 'finish_json',
             headersSent: res.headersSent,

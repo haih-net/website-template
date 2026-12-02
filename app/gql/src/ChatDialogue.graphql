@@ -6,7 +6,8 @@ query chatMessageIndexes {
 
 fragment ChatMessageIndex_ on ChatMessageIndex {
   id
-  chatId
+  chatDialogueId
+  userId
   status
   createdAt
   role
@@ -21,8 +22,9 @@ fragment ChatMessageIndex_ on ChatMessageIndex {
 
 query chatDialogues {
   chatDialogues {
+    userId
     channel
-    chatId
+    id
     createdAt
   }
 }

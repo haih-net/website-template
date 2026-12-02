@@ -1,167 +1,167 @@
-# HAIH Site — Project Instructions
+# HAIH Site — инструкции проекта
 
-## Purpose
+## Назначение
 
-Build haih.site as the public product website and a working demonstration of requirement-driven development with AI.
+Развивай haih.site как публичный сайт продукта и работающую демонстрацию разработки с ИИ на основе требований.
 
-This repository is the website itself. It is not an engine, framework, starter kit, or package that visitors must download to create their projects. Implement what this website actually needs. Gradually document its constituent solutions and the reasons for choosing them.
+Этот репозиторий — сам сайт. Это не движок, фреймворк, стартовый шаблон или пакет, который посетители должны скачать для создания своих проектов. Реализуй то, что действительно нужно этому сайту. Постепенно документируй составляющие его решения и причины их выбора.
 
-The website is its own first demonstration. Its implementation, experiments, checks, commits, and eventually releases provide evidence for the approach it describes. Do not present planned or untested capabilities as proven.
+Сайт — первая демонстрация собственного подхода. Его реализация, эксперименты, проверки, коммиты и впоследствии релизы служат подтверждением описываемого подхода. Не представляй запланированные или непроверенные возможности как доказанные.
 
 Язык сайта — русский. Все пользовательские тексты, включая кнопки, пояснения, ошибки, сообщения валидации, подписи доступности, метаданные страниц и документацию на сайте, должны быть на русском. Новую документацию и изменения README писать на русском. Идентификаторы кода, имена API, названия технологий и технические обозначения сохранять в оригинале. Сообщения коммитов писать на английском. Общение с владельцем — на русском.
 
-## Decision model
+## Модель принятия решений
 
-Start with the need, not with a preferred technology.
+Начинай с потребности, а не с предпочитаемой технологии.
 
-For each proposed solution, distinguish:
+Для каждого предлагаемого решения выделяй:
 
-- Purpose: the need it is intended to satisfy.
-- Capabilities: what it provides or is expected to provide.
-- Requirements: the environment, inputs, dependencies, resources, and constraints it needs.
-- Trade-offs and applicability: where its cost is justified and where it is not.
-- Evidence: what has been checked, under which conditions, and what remains unknown.
+- Назначение: какую потребность оно должно удовлетворить.
+- Возможности: что оно предоставляет или должно предоставлять.
+- Требования: необходимые окружение, входные данные, зависимости, ресурсы и ограничения.
+- Компромиссы и применимость: где затраты оправданны, а где нет.
+- Подтверждения: что проверено, в каких условиях и что остаётся неизвестным.
 
-A solution's requirements become obligations of the system that adopts it. Evaluate compatibility and the total cost of the composition, including agent context, diagnosis, maintenance, and verification. Fewer dependencies alone do not prove a simpler solution.
+Требования решения становятся обязательствами системы, которая его использует. Оценивай совместимость и совокупную стоимость сочетания решений, включая контекст агента, диагностику, сопровождение и проверку. Меньшее число зависимостей само по себе не доказывает простоту решения.
 
-Use the least costly architecture that fully meets current requirements. Do not remove required capabilities merely to achieve a smaller stack. Do not add infrastructure for hypothetical future needs.
+Используй наименее затратную архитектуру, полностью удовлетворяющую текущим требованиям. Не убирай необходимые возможности только ради сокращения стека. Не добавляй инфраструктуру для гипотетических будущих потребностей.
 
-## Solutions as website content
+## Решения как содержимое сайта
 
-Solution is the common product concept for third-party technologies, our own implementations, and ideas that have not been implemented yet. Different maturity levels do not create separate entity types. Research and practical demonstrations belong to the development and evidence of a Solution.
+Решение (Solution) — общее продуктовое понятие для сторонних технологий, собственных реализаций и ещё не реализованных идей. Разные уровни зрелости не создают отдельных типов сущностей. Исследования и практические демонстрации относятся к развитию решения и подтверждению его возможностей.
 
-Solutions may contain and depend on other Solutions. Do not turn this conceptual model into a mandatory runtime framework, graph database, or elaborate content system. Formal composition is itself a Solution with costs; a small website may not need it.
+Решения могут содержать другие решения и зависеть от них. Не превращай эту концептуальную модель в обязательный фреймворк времени выполнения, графовую базу данных или сложную систему управления содержимым. Формальная композиция сама является решением со своими затратами; небольшому сайту она может быть не нужна.
 
-Lead visitor-facing explanations with needs and benefits. Reveal requirements, limitations, implementation details, and evidence progressively. A known need does not imply a known implementation: explicitly preserve open decisions.
+Начинай объяснения для посетителей с потребностей и пользы. Постепенно раскрывай требования, ограничения, детали реализации и подтверждения. Известная потребность не означает известную реализацию: явно отмечай вопросы, по которым решение ещё не принято.
 
-## Current scope
+## Текущий объём работ
 
-Maintain the website's development and production-build workflow. The current site also includes an illustrated homepage, Solutions, and an individually designed blog. Implement the owner's requested page work without introducing a large component library or expanding scope speculatively.
+Поддерживай процессы разработки и производственной сборки сайта. Текущий сайт также включает главную страницу с иллюстрациями, раздел решений и блог с индивидуальным дизайном. Выполняй запрошенные владельцем работы над страницами, не вводя крупную библиотеку компонентов и не расширяя объём работ на основании предположений.
 
-Do not implement all future demonstrations now. The broader Solutions direction includes static delivery, small dynamic features, standalone APIs, persistence, typed applications, authorization, and commerce. These are possible paths, not a mandatory linear stack. Describe unimplemented Solutions honestly as in progress when their pages are introduced.
+Не реализуй сейчас все будущие демонстрации. Более широкое направление решений включает статическую раздачу, небольшие динамические возможности, отдельные API, постоянное хранение данных, типизированные приложения, авторизацию и коммерцию. Это возможные пути, а не обязательный линейный стек. При появлении страниц нереализованных решений честно указывай, что они находятся в работе.
 
-## Design approach
+## Подход к дизайну
 
-Use mobile-first responsive design. Start with styles for the smallest supported viewport, then add breakpoints for larger screens. This ensures core content and functionality work on constrained devices before enhancing for desktop.
+Используй адаптивный дизайн по принципу mobile-first. Начинай со стилей для минимального поддерживаемого размера экрана, затем добавляй контрольные точки для более крупных экранов. Так основное содержимое и функции будут работать на устройствах с ограниченными возможностями до улучшений для настольных компьютеров.
 
-## Source structure and dependency boundaries
+## Структура исходников и границы зависимостей
 
-- `app/pages/<Page>/` owns page rendering, child sections, page-specific data and assets. Keep assets beside their owning page or section.
-- `app/components/` contains reusable components and shared infrastructure such as Layout and SEO. These modules must not import pages or page-specific assets.
-- `app/routes/` contains thin React Router modules: route metadata, integration exports, and the page entry point. Group related routes in directories such as `app/routes/blog/`.
-- `docker/` contains Docker Compose files and service configurations. `docker/traefik/` holds Traefik static config, dynamic routing rules, certs and logs. `docker/varnish/` holds Varnish VCL configuration.
-- Pass page-specific choices through typed parameters. In particular, SEO images (source, alternative text, width and height) are chosen by the route/page and passed to `createSeoMeta`; the generic SEO implementation must not choose or import a homepage image. If no image is supplied, omit image tags.
-- Data-only modules must not load styles as side effects. Import a styled component in the view that renders it.
-- Preserve the owner's in-progress moves and deletions. Read the current tree before editing; do not restore an old folder structure or deleted demonstration route. Update imports, prerender lists, sitemap entries and checks together when routes move or disappear.
+- `app/pages/<Page>/` отвечает за отображение страницы, дочерние разделы, данные и ресурсы конкретной страницы. Храни ресурсы рядом со страницей или разделом, которому они принадлежат.
+- `app/components/` содержит переиспользуемые компоненты и общую инфраструктуру, например Layout и SEO. Эти модули не должны импортировать страницы или их специфичные ресурсы.
+- `app/routes/` содержит тонкие модули React Router: метаданные маршрута, экспорты для интеграции и точку входа страницы. Группируй связанные маршруты в каталогах вроде `app/routes/blog/`.
+- `docker/` содержит файлы Docker Compose и конфигурации сервисов. В `docker/traefik/` находятся статическая конфигурация Traefik, динамические правила маршрутизации, сертификаты и логи. В `docker/varnish/` находится конфигурация Varnish VCL.
+- Передавай настройки конкретной страницы через типизированные параметры. В частности, изображения для SEO (источник, альтернативный текст, ширину и высоту) выбирает маршрут или страница и передаёт в `createSeoMeta`; общая реализация SEO не должна выбирать или импортировать изображение главной страницы. Если изображение не передано, не добавляй теги изображений.
+- Модули, содержащие только данные, не должны загружать стили как побочный эффект. Импортируй стилизованный компонент в представление, которое его отображает.
+- Сохраняй незавершённые перемещения и удаления владельца. Перед редактированием изучай текущее дерево; не восстанавливай прежнюю структуру папок или удалённый демонстрационный маршрут. При перемещении или удалении маршрутов согласованно обновляй импорты, списки предварительного рендеринга, записи sitemap и проверки.
 
-## Styling
+## Стилизация
 
-Use Linaria `styled` components from `@linaria/react`, exported from colocated `styles.ts` files. Render those components as the page/component wrappers; see `app/pages/MainPage/styles.ts` and its consuming `index.tsx`.
+Используй компоненты Linaria `styled` из `@linaria/react`, экспортируемые из расположенных рядом файлов `styles.ts`. Используй эти компоненты как обёртки страниц и компонентов; см. `app/pages/MainPage/styles.ts` и использующий его `index.tsx`.
 
-Do not import standalone `.css` files or replace this convention with CSS Modules. Named TypeScript imports make missing style exports and module paths visible to tooling; this does not mean TypeScript validates all CSS declarations or nested class selectors. Keep selectors scoped beneath the owning styled wrapper. Preserve semantic elements when wrapping content, including `article`, `main` and the document shell. Reuse exported styled components as selectors where component relationships require it.
+Не импортируй отдельные `.css`-файлы и не заменяй это соглашение CSS Modules. Именованные импорты TypeScript позволяют инструментам обнаруживать отсутствующие экспорты стилей и пути модулей; это не означает, что TypeScript проверяет все CSS-объявления или вложенные селекторы классов. Ограничивай область действия селекторов соответствующей стилизованной обёрткой. Сохраняй семантические элементы при оборачивании содержимого, включая `article`, `main` и оболочку документа. Переиспользуй экспортируемые стилизованные компоненты как селекторы там, где этого требуют связи компонентов.
 
-Keep mobile-first rules and verify that the production build extracts the styles and links the resulting CSS. Do not claim HMR, dynamic-style or hydration behavior has been verified merely because type checking passes.
+Сохраняй подход mobile-first и проверяй, что производственная сборка извлекает стили и подключает полученный CSS. Не утверждай, что работа HMR, динамических стилей или гидратации проверена, только на основании успешной проверки типов.
 
-## Coding conventions
+## Соглашения по коду
 
-- Do not use `export default`. Use named exports only.
-- Do not use barrel exports in `index.ts`/`index.tsx` files. Each module exports its own declarations directly.
-- Declare React components using `React.FC`, not plain function declarations.
-- Ensure maximum type coverage. Explicitly type exported constants, function parameters, return values, and data structures. Avoid `any` and untyped object literals.
+- Не используй `export default`. Используй только именованные экспорты.
+- Не используй агрегирующие реэкспорты в файлах `index.ts`/`index.tsx`. Каждый модуль экспортирует собственные объявления напрямую.
+- Объявляй React-компоненты через `React.FC`, а не обычные объявления функций.
+- Обеспечивай максимальное покрытие типами. Явно типизируй экспортируемые константы, параметры функций, возвращаемые значения и структуры данных. Избегай `any` и нетипизированных объектных литералов.
 
-## Agreed technology choices
+## Согласованные технологии
 
-- Node.js: JavaScript execution environment for development/build tooling and the production HTTP service. Do not introduce Bun or a second runtime.
-- React: reusable components, typed props, and interactive UI.
-- TypeScript: check component and integration contracts.
-- Vite: development server, HMR, asset builds, code splitting, and lazy-loaded modules. Vite alone is not a router or an HTML prerendering system.
-- React Router: current routing, prerendering and head integration.
-- Linaria: current component styling and build-time CSS extraction.
-- Traefik: the external entry point for TLS and routing in development and production.
-- Varnish: production HTTP caching.
-- Docker Compose: reproducible service environments.
-- No Nginx.
+- Node.js: среда выполнения JavaScript для инструментов разработки и сборки, а также производственного HTTP-сервиса. Не вводи Bun или вторую среду выполнения.
+- React: переиспользуемые компоненты, типизированные свойства и интерактивный интерфейс.
+- TypeScript: проверка контрактов компонентов и интеграций.
+- Vite: сервер разработки, HMR, сборка ресурсов, разделение кода и отложенная загрузка модулей. Сам по себе Vite не является маршрутизатором или системой предварительного рендеринга HTML.
+- React Router: текущая маршрутизация, предварительный рендеринг и интеграция с head.
+- Linaria: текущая стилизация компонентов и извлечение CSS при сборке.
+- Traefik: внешняя точка входа для TLS и маршрутизации в разработке и производственной среде.
+- Varnish: кеширование HTTP в производственной среде.
+- Docker Compose: воспроизводимые окружения сервисов.
+- Не используй Nginx.
 
-Do not introduce a backend framework or router such as Hono merely to serve files. Choose a small maintained Node.js serving solution when needed, based on required HTTP behavior. Avoid hand-writing a general-purpose file server.
+Не вводи серверный фреймворк или маршрутизатор вроде Hono только для раздачи файлов. При необходимости выбирай небольшое поддерживаемое решение для раздачи на Node.js, исходя из требуемого поведения HTTP. Не пиши универсальный файловый сервер самостоятельно.
 
-## Required website behavior
+## Требуемое поведение сайта
 
-The website must support React components and SPA navigation without full-document reloads for normal internal page transitions.
+Сайт должен поддерживать React-компоненты и SPA-навигацию без полной перезагрузки документа при обычных переходах между внутренними страницами.
 
-Plan for build-time rendering of public pages followed by React hydration. Some parts should be eligible to remain static; others require hydration and later updates. Determine how the chosen integration supports this. Do not assume prerendered React components are automatically excluded from client JavaScript.
+Предусматривай рендеринг публичных страниц во время сборки с последующей гидратацией React. Некоторые части должны иметь возможность оставаться статическими; другим нужны гидратация и последующие обновления. Определяй, как выбранная интеграция это поддерживает. Не считай, что предварительно отрендеренные React-компоненты автоматически исключаются из клиентского JavaScript.
 
-Initial client rendering must agree with generated HTML. Browser-only updates happen at an appropriate later phase.
+Первоначальный рендеринг на клиенте должен соответствовать сгенерированному HTML. Обновления, доступные только в браузере, выполняются на подходящем последующем этапе.
 
-Required integration capabilities:
+Необходимые возможности интеграции:
 
-- Direct opening and refreshing of public URLs.
-- SPA navigation with working browser history, scroll behavior, and focus handling.
-- Initial HTML and page metadata suitable for search engines.
-- Head/metadata updates during client navigation.
-- Route-level code splitting and lazy loading of optional/heavy features.
-- Error boundaries and handling of route/chunk loading failures.
-- Correct handling of unknown URLs and missing assets; no blanket successful HTML response for every path.
+- Прямое открытие и обновление публичных URL.
+- SPA-навигация с работающей историей браузера, прокруткой и управлением фокусом.
+- Исходный HTML и метаданные страниц, пригодные для поисковых систем.
+- Обновление head и метаданных при клиентской навигации.
+- Разделение кода по маршрутам и отложенная загрузка необязательных или тяжёлых возможностей.
+- Границы ошибок и обработка сбоев загрузки маршрутов и фрагментов сборки.
+- Корректная обработка неизвестных URL и отсутствующих ресурсов; нельзя возвращать успешный HTML-ответ для любого пути без разбора.
 
-Request-time SSR is not currently required. Build-time server rendering does not imply a permanent rendering service.
+SSR во время запроса сейчас не требуется. Серверный рендеринг во время сборки не подразумевает постоянно работающий сервис рендеринга.
 
-## Open decisions
+## Открытые вопросы
 
-Continue verifying the existing React Router integration for navigation, prerendering, hydration and Head management. Do not replace it or introduce a custom framework without a concrete need.
+Продолжай проверять существующую интеграцию React Router: навигацию, предварительный рендеринг, гидратацию и управление Head. Не заменяй её и не вводи собственный фреймворк без конкретной необходимости.
 
-Choose the production Node.js file-serving implementation and its routing/error behavior.
+Выбери реализацию раздачи файлов на Node.js для производственной среды и её поведение при маршрутизации и ошибках.
 
-Linaria is the selected styling convention. Focused verification of cross-file references, dynamic values, hydration, HMR and lazy CSS delivery remains necessary as those capabilities are used.
+Linaria — выбранное соглашение по стилизации. По мере использования её возможностей остаются необходимыми целевые проверки ссылок между файлами, динамических значений, гидратации, HMR и отложенной загрузки CSS.
 
-## Environments
+## Окружения
 
-Development request path:
+Путь запроса в разработке:
 
-    Browser -> Traefik -> Vite development server -> source files
+    Браузер -> Traefik -> сервер разработки Vite -> исходные файлы
 
-Direct development access bypasses Varnish. Development may also intentionally run through Varnish to investigate caching; do not diagnose that arrangement as a configuration error by itself. Choose the appropriate endpoint for each check. Ensure the HMR connection works through Traefik. Use hot updates where supported and automatic reloads where necessary.
+Прямой доступ в разработке обходит Varnish. Разработка также может намеренно идти через Varnish для исследования кеширования; не считай такую схему ошибкой конфигурации саму по себе. Для каждой проверки выбирай подходящую точку доступа. Обеспечивай работу HMR-соединения через Traefik. Используй горячие обновления там, где они поддерживаются, и автоматические перезагрузки там, где они необходимы.
 
-Production request path:
+Путь запроса в производственной среде:
 
-    Browser -> Traefik -> Varnish -> Node.js HTTP service -> build artifacts
+    Браузер -> Traefik -> Varnish -> HTTP-сервис Node.js -> артефакты сборки
 
-Provide a production-preview workflow using the real built artifacts and production request path. Vite's development server is not the production server.
+Предоставь процесс предварительной проверки производственной версии с реальными артефактами сборки и производственным путём запроса. Сервер разработки Vite не является производственным сервером.
 
-Separate environment-specific configuration while sharing source code and build logic. Pin the chosen supported runtime/tool versions and use a lockfile. Do not assume port availability or change unrelated services.
+Разделяй конфигурацию окружений, сохраняя общие исходники и логику сборки. Фиксируй выбранные поддерживаемые версии среды выполнения и инструментов и используй lockfile. Не предполагай, что порты свободны, и не изменяй посторонние сервисы.
 
-The production artifact should contain the files and server dependencies actually needed to run it, not the development environment.
+Производственный артефакт должен содержать файлы и серверные зависимости, действительно необходимые для запуска, а не окружение разработки.
 
-## Cache and HTTP contract
+## Контракт кеширования и HTTP
 
-Make caching explicit and verifiable:
+Делай кеширование явным и проверяемым:
 
-- HTML must become fresh after publication according to a defined deployment/cache policy.
-- Content-hashed assets may have long-lived immutable caching.
-- Development updates must never be hidden by production caching.
-- Missing assets must return appropriate failure statuses, not an SPA HTML fallback.
-- Unknown public URLs must have an intentional 404 policy, verified against the chosen routing integration.
+- После публикации HTML должен обновляться в соответствии с определённой политикой развёртывания и кеширования.
+- Ресурсы с хешем содержимого могут использовать длительное неизменяемое кеширование.
+- Производственное кеширование никогда не должно скрывать обновления в разработке.
+- Отсутствующие ресурсы должны возвращать соответствующие статусы ошибок, а не резервный HTML-ответ SPA.
+- Для неизвестных публичных URL нужна осознанная политика 404, проверенная с выбранной интеграцией маршрутизации.
 
-Document cache refresh/invalidation as part of publication before declaring production readiness. Do not expose cache administration publicly.
+Документируй обновление и инвалидацию кеша как часть публикации до заявления о готовности к производственной эксплуатации. Не открывай управление кешем для публичного доступа.
 
-## Verification for this phase
+## Проверки на этом этапе
 
-Create a small representative site that can demonstrate:
+Создай небольшой показательный сайт, демонстрирующий:
 
-1. Reproducible installation, development startup, and production build.
-2. React edits reflected through the Traefik development URL.
-3. A public page opened directly, then internal SPA navigation and back/forward navigation.
-4. Build-generated HTML and initial Head content, with successful hydration.
-5. At least one lazy route or feature whose JS is absent from the initial load and fetched when needed.
-6. Correct route and asset error behavior and a controlled rendering-error fallback.
-7. Serving the build through Node.js and the production proxy/cache path, with checked headers and cache behavior.
+1. Воспроизводимую установку, запуск разработки и производственную сборку.
+2. Отображение изменений React через URL разработки в Traefik.
+3. Прямое открытие публичной страницы, последующую внутреннюю SPA-навигацию и переходы назад и вперёд.
+4. HTML и исходное содержимое Head, сгенерированные при сборке, с успешной гидратацией.
+5. Хотя бы один маршрут или функцию с отложенной загрузкой, чей JS отсутствует при первоначальной загрузке и запрашивается по необходимости.
+6. Корректную обработку ошибок маршрутов и ресурсов и контролируемое резервное представление при ошибке рендеринга.
+7. Раздачу сборки через Node.js и производственную цепочку прокси и кеша с проверенными заголовками и поведением кеширования.
 
-Use type checking and focused automated checks. Vitest is a candidate test runner separate from Vite; browser tests can use Playwright. Add tests for meaningful behavior and integration risks, not to mirror trivial implementation.
+Используй проверку типов и целевые автоматические проверки. Vitest — возможный инструмент запуска тестов, отдельный от Vite; для браузерных тестов можно использовать Playwright. Добавляй тесты значимого поведения и рисков интеграции, а не для повторения тривиальной реализации.
 
-Inspect actual build output and browser behavior. Do not claim performance, absence of runtime CSS, partial hydration, cache correctness, or successful code splitting without evidence.
+Изучай фактические результаты сборки и поведение браузера. Не заявляй о производительности, отсутствии CSS времени выполнения, частичной гидратации, корректности кеша или успешном разделении кода без подтверждений.
 
-## History and documentation
+## История и документация
 
-Record implemented decisions, their motivating needs, known limitations, and reproducible commands. Preserve the distinction between intended and observed behavior.
+Фиксируй реализованные решения, вызвавшие их потребности, известные ограничения и воспроизводимые команды. Сохраняй различие между предполагаемым и наблюдаемым поведением.
 
-Use focused commits for coherent changes and versioned releases for reproducible milestones when requested as part of the workflow. Do not publish, deploy, or create remote releases merely because a local build succeeds.
+Используй отдельные коммиты для целостных изменений и версионированные релизы для воспроизводимых этапов, когда это запрошено в рамках рабочего процесса. Не публикуй, не развёртывай и не создавай удалённые релизы только потому, что локальная сборка прошла успешно.
 
 Постепенно оформляйте проверенные знания о реализации в русскоязычные страницы решений. Объём документации должен соответствовать сложности проекта.

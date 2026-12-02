@@ -1,13 +1,20 @@
+import { createContext } from '../context'
+import { chatStorage, type ChatStorage } from '../chat/storage'
+import { createChatMessages } from '../chat/messages'
+import { parsePageUrl } from '../chat/pageContext'
+import { saveCodexDialog } from '../schema/types/CodexDialog/helpers/saveCodexDialog'
+import type { CodexDialogRecord } from '../schema/types/CodexDialog/interfaces'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { readSessionThread, saveSessionThread } from './helpers/sessionThread'
 import express, { type Express } from 'express'
 import { connectCodex, type CodexConnection } from './helpers/connectCodex'
-import { issueSessionToken, verifySessionToken } from './helpers/sessionToken'
 import { createChatResponse } from '../chat/http/response'
 import { logDevError } from '../errorLogging'
 
-export function setupCodexChat(app: Express): void {
+export function setupCodexChat(
+  app: Express,
+  storage: ChatStorage = chatStorage,
+): void {
   const active = new Set<string>()
   const router = express.Router()
   router.use(express.json({ limit: '256kb' }))
@@ -15,20 +22,30 @@ export function setupCodexChat(app: Express): void {
     res.setHeader('Cache-Control', 'no-store, no-transform')
     next()
   })
-  router.post('/token', (_req, res) => {
+  const messages = createChatMessages({
+    storage: storage,
+    sendNotify: undefined,
+  })
+
+  router.post('/', async (req, res) => {
+    let chatDialogueId: string | null
+    let userId: string | undefined
     try {
-      res.json({ token: issueSessionToken(randomUUID()) })
+      const { currentUser } = await createContext(req, storage.database)
+      userId = currentUser?.id
+      chatDialogueId = await storage.resolveDialogue(
+        req.get('access-token'),
+        userId,
+      )
     } catch (error) {
       logDevError('codex.token', error)
-      res.status(502).json({ error: 'Не удалось создать сессию Codex' })
+      res.status(503).json({ error: 'Не удалось проверить доступ к сайту' })
+      return
     }
-  })
-  router.post('/', async (req, res) => {
-    const sessionId = verifySessionToken(req.get('dialog-token'))
-    if (!sessionId) {
+    if (!chatDialogueId) {
       res.status(401).json({
-        code: 'INVALID_DIALOG_TOKEN',
-        error: 'Недействительный токен чата',
+        code: 'INVALID_ACCESS_TOKEN',
+        error: 'Недействительный токен доступа',
       })
       return
     }
@@ -41,11 +58,11 @@ export function setupCodexChat(app: Express): void {
       res.status(400).json({ error: 'Некорректное сообщение' })
       return
     }
-    if (active.has(sessionId)) {
+    if (active.has(chatDialogueId)) {
       res.status(409).json({ error: 'Дождитесь завершения предыдущего ответа' })
       return
     }
-    active.add(sessionId)
+    active.add(chatDialogueId)
     const controller = new AbortController()
     const disconnect = (): void => controller.abort(new Error('Запрос прерван'))
     const timeout = setTimeout(disconnect, 120000)
@@ -60,10 +77,36 @@ export function setupCodexChat(app: Express): void {
     let threadId: string | undefined
     let turnId: string | undefined
     let completed = false
+    const messageId = randomUUID()
+    const answerId = randomUUID()
+    const createdAt = new Date().toISOString()
+    let userSaved = false
+    let answerSaved = false
+    let content = ''
     try {
+      await messages.receive(
+        chatDialogueId,
+        {
+          id: messageId,
+          createdAt,
+          role: 'user',
+          content: req.body.message.trim(),
+          success: true,
+          userId,
+          pageUrl: parsePageUrl(req.get('X-Chat-Page-Url')),
+        },
+        req.get('origin') ||
+          `${req.protocol}://${req.get('host') || 'unknown'}`,
+      )
+      userSaved = true
       client = await connectCodex()
       controller.signal.throwIfAborted()
-      threadId = (await readSessionThread(sessionId)) ?? undefined
+      threadId = (
+        await storage
+          .database<CodexDialogRecord>('CodexDialog')
+          .where({ chatDialogueId })
+          .first()
+      )?.threadId
       if (threadId) {
         await client.request('thread/resume', { threadId, excludeTurns: true })
       } else {
@@ -80,8 +123,8 @@ export function setupCodexChat(app: Express): void {
         )
 
         threadId = result.thread.id
+        await saveCodexDialog(storage.database, chatDialogueId, threadId)
       }
-      let content = ''
       let writes = Promise.resolve()
       let finish: (id: string) => void = () => undefined
       let fail: (error: Error) => void = () => undefined
@@ -156,14 +199,44 @@ export function setupCodexChat(app: Express): void {
       )
 
       turnId = turn.turn.id
-      await saveSessionThread(sessionId, threadId)
       controller.signal.throwIfAborted()
       const id = await done
       await writes
       controller.signal.removeEventListener('abort', abort)
+      await storage.append(chatDialogueId, {
+        id,
+        createdAt,
+        role: 'assistant',
+        content,
+        success: true,
+        userId,
+        replyToId: messageId,
+      })
+      answerSaved = true
       await delivery.finish({ id, success: true, content, usage: {} })
     } catch (error) {
       logDevError('codex.message', error, { threadId })
+      if (userSaved && !answerSaved) {
+        try {
+          await storage.append(chatDialogueId, {
+            id: answerId,
+            createdAt,
+            role: 'assistant',
+            success: false,
+            userId,
+            replyToId: messageId,
+            content: JSON.stringify({
+              error: error instanceof Error ? error.message : String(error),
+              partialAnswer: content || undefined,
+            }),
+          })
+        } catch (storageError) {
+          logDevError('codex.save_error', storageError, {
+            chatDialogueId,
+            messageId,
+          })
+        }
+      }
       delivery.fail(error)
     } finally {
       if (client && turnId && !completed) {
@@ -183,7 +256,7 @@ export function setupCodexChat(app: Express): void {
       client?.close()
       clearTimeout(timeout)
       res.off('close', disconnect)
-      active.delete(sessionId)
+      active.delete(chatDialogueId)
     }
   })
   app.use('/api/codex', router)

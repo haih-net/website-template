@@ -1,3 +1,5 @@
+import { createToken, verifyToken } from '../schema/types/User/helpers/auth'
+import { requireDialogue } from './testing/requireDialogue'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -28,14 +30,16 @@ afterEach(async () => {
 it('lists empty dialogues newest first with a stable tie breaker', async () => {
   const storage = await createStorage()
   expect(await storage.listDialogues()).toEqual([])
-  for (const [chatId, createdAt] of [
+  for (const [chatDialogueId, createdAt] of [
     ['a'.repeat(48), 1],
     ['b'.repeat(48), 2],
     ['c'.repeat(48), 2],
   ] as const) {
-    await storage.database('ChatDialogue').insert({ chatId, createdAt })
+    await storage
+      .database('ChatDialogue')
+      .insert({ id: chatDialogueId, createdAt })
   }
-  expect((await storage.listDialogues()).map(({ chatId }) => chatId)).toEqual([
+  expect((await storage.listDialogues()).map(({ id }) => id)).toEqual([
     'b'.repeat(48),
     'c'.repeat(48),
     'a'.repeat(48),
@@ -49,8 +53,8 @@ it('persists tokens and history across database reopening', async () => {
   directories.push(directory)
   vi.stubEnv('DATABASE_FILENAME', join(directory, 'chat.sqlite'))
   const first = await createStorage()
-  const token = await first.issue()
-  const chatId = token.split('.')[0]
+  const token = await createToken(null, first.database)
+  const chatDialogueId = await requireDialogue(first, token)
   const message = {
     id: 'message',
     createdAt: new Date().toISOString(),
@@ -62,11 +66,11 @@ it('persists tokens and history across database reopening', async () => {
     pageUrl: '/page',
   }
 
-  await first.append(chatId, message)
+  await first.append(chatDialogueId, message)
   await first.database.destroy()
   const second = await createStorage()
-  expect(await second.verify(`Bearer ${token}`)).toBe(chatId)
-  expect(await second.read(chatId)).toEqual([message])
+  expect(await second.resolveDialogue(token)).toBe(chatDialogueId)
+  expect(await second.read(chatDialogueId)).toEqual([message])
   expect(await second.listMessages()).toMatchObject([
     { status: 'error', usage: { cachedTokens: 0 } },
   ])
@@ -78,17 +82,21 @@ it('does not lose concurrent writes from separate database connections', async (
   vi.stubEnv('DATABASE_FILENAME', join(directory, 'chat.sqlite'))
   const first = await createStorage()
   const second = await createStorage()
-  const tokens = await Promise.all([first.issue(), second.issue()])
-  expect(await second.verify(`Bearer ${tokens[0]}`)).toBe(
-    tokens[0].split('.')[0],
-  )
-  expect(await first.verify(`Bearer ${tokens[1]}`)).toBe(
-    tokens[1].split('.')[0],
-  )
-  const chatId = tokens[0].split('.')[0]
+  const tokens = await Promise.all([
+    createToken(null, first.database),
+    createToken(null, second.database),
+  ])
+
+  expect(await verifyToken(tokens[0], second.database)).toMatchObject({
+    userId: null,
+  })
+  expect(await verifyToken(tokens[1], first.database)).toMatchObject({
+    userId: null,
+  })
+  const chatDialogueId = await requireDialogue(first, tokens[0])
   await Promise.all(
     Array.from({ length: 20 }, (_, index) =>
-      (index % 2 ? first : second).append(chatId, {
+      (index % 2 ? first : second).append(chatDialogueId, {
         id: `message-${index}`,
         createdAt: new Date().toISOString(),
         role: 'user',
@@ -96,12 +104,14 @@ it('does not lose concurrent writes from separate database connections', async (
       }),
     ),
   )
-  expect(await first.read(chatId)).toHaveLength(20)
+  expect(await first.read(chatDialogueId)).toHaveLength(20)
   expect(await second.listMessages()).toHaveLength(20)
   await expect(
-    first.save(chatId, [{ role: 'invalid' as 'user', content: 'Broken' }]),
+    first.save(chatDialogueId, [
+      { role: 'invalid' as 'user', content: 'Broken' },
+    ]),
   ).rejects.toThrow()
-  expect(await second.read(chatId)).toHaveLength(20)
+  expect(await second.read(chatDialogueId)).toHaveLength(20)
 })
 
 it('upgrades schema version 1 without changing existing records and rejects unknown versions', () => {

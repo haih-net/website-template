@@ -1,3 +1,5 @@
+import { createToken } from '../../server/schema/types/User/helpers/auth'
+import { requireDialogue } from '../../server/chat/testing/requireDialogue'
 import { createRequire } from 'node:module'
 import { randomUUID } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
@@ -126,13 +128,14 @@ async function send(
   expect(forwarded).toContainEqual({ pageUrl, marker })
 
   // Verify persisted records before parsing, so malformed answers remain diagnosable.
-  const chatId = token.split('.')[0]
+  const chatDialogueId = await requireDialogue(chatStorage, token)
   expect(await chatStorage.listDialogues()).toContainEqual({
-    chatId,
+    id: chatDialogueId,
+    userId: null,
     channel: 'chat',
     createdAt: expect.any(String),
   })
-  const history = await chatStorage.read(chatId)
+  const history = await chatStorage.read(chatDialogueId)
   const question = [...history].reverse().find((entry) => entry.role === 'user')
   expect(question).toMatchObject({ content: message, pageUrl, success: true })
   expect(history.find((entry) => entry.id === answer.id)).toMatchObject({
@@ -146,7 +149,7 @@ async function send(
 }
 
 it('reads the current page from request headers', async () => {
-  const token = await chatStorage.issue()
+  const token = await createToken(null, chatStorage.database)
   const pageUrl = `https://example.test/catalog/${randomUUID()}?tab=details#description`
   const result = await send(
     token,
@@ -156,12 +159,14 @@ it('reads the current page from request headers', async () => {
 
   expect(result).toEqual({ pageUrl })
   expect(
-    (await chatStorage.read(token.split('.')[0])).map(({ role }) => role),
+    (await chatStorage.read(await requireDialogue(chatStorage, token))).map(
+      ({ role }) => role,
+    ),
   ).toEqual(['user', 'assistant'])
 })
 
 it('updates the current page while retaining the previous page in dialogue history', async () => {
-  const token = await chatStorage.issue()
+  const token = await createToken(null, chatStorage.database)
   const previousPageUrl = `https://example.test/${randomUUID()}`
   const pageUrl = `https://example.test/${randomUUID()}`
   expect(
@@ -179,12 +184,14 @@ it('updates the current page while retaining the previous page in dialogue histo
     ),
   ).toEqual({ pageUrl, previousPageUrl })
   expect(
-    (await chatStorage.read(token.split('.')[0])).map(({ role }) => role),
+    (await chatStorage.read(await requireDialogue(chatStorage, token))).map(
+      ({ role }) => role,
+    ),
   ).toEqual(['user', 'assistant', 'user', 'assistant'])
 })
 
 it('looks up the current page through GraphQL and persists tool calls and results', async () => {
-  const token = await chatStorage.issue()
+  const token = await createToken(null, chatStorage.database)
   expect(
     await send(
       token,
@@ -193,7 +200,10 @@ it('looks up the current page through GraphQL and persists tool calls and result
     ),
   ).toEqual({ id: fixture.id, title: fixture.title })
   expect(lookups).toContain(fixture.uri)
-  const history = await chatStorage.read(token.split('.')[0])
+  const history = await chatStorage.read(
+    await requireDialogue(chatStorage, token),
+  )
+
   expect(history.filter(({ role }) => role === 'user')).toHaveLength(1)
   expect(history.filter(({ role }) => role === 'assistant')).toHaveLength(1)
   const calls = history.filter(({ role }) => role === 'tool_call')

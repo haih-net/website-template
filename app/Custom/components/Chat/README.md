@@ -2,7 +2,9 @@
 
 The `/ai` page renders `ChatContent`; other pages show a floating widget. The shared `ChatProvider` preserves the dialogue during site navigation. Reloading clears the displayed conversation, but server context remains available for the next message with the same token.
 
-Before the first message, the browser obtains a signed token through the GraphQL `createChatToken` mutation (`POST /api`) and stores it in `localStorage` (`chat_access_token`). `POST /api/chat` receives `{ message }`, `dialog-token: <dialogue token>` and optional `Authorization: Bearer <user JWT>`, and the page URL in `X-Chat-Page-Url`. The chat service rejects missing, blank, or invalid dialogue tokens with HTTP 401 and code `INVALID_DIALOG_TOKEN`. Only this error causes the browser to discard the dialogue token, obtain a new one and resend the same message once. A second failure stops the request; other HTTP, GraphQL and stream errors do not trigger a retry. The user JWT remains unchanged.
+Перед действием браузер получает общий токен сайта через `createAccessToken` (`POST /api`) и сохраняет его в `localStorage` под ключом `ACCESS_TOKEN`. Обычный чат, Codex и обратная связь используют один токен. `POST /api/chat` и `POST /api/codex` принимают его в заголовке `access-token`, а пользовательский JWT — отдельно в `Authorization: Bearer ...`. `X-Chat-Page-Url` передаёт текущую страницу.
+
+Отсутствующий, пустой, поддельный или отозванный токен отклоняется до сохранения сообщения: HTTP 401 с `INVALID_ACCESS_TOKEN`. Общий клиентский механизм выполняет максимум три попытки, включая первоначальную: повторяет получение при сетевой/GraphQL-ошибке или некорректном ответе выдачи, а после `INVALID_ACCESS_TOKEN` сбрасывает токен и получает новый. Пользователь видит ошибку только после исчерпания попыток. Функцию выдачи получают из сгенерированного `useCreateAccessTokenMutation` в React-компоненте и явно передают в `withAccessToken`. Helper не создаёт Apollo-клиент; сам вызов хука не отправляет запрос. Параллельные действия разделяют получение токена; отмена одного не отменяет остальные. Другие ошибки действия и ошибки после начала ответа не вызывают повторной отправки сообщения. Пользовательский JWT не сбрасывается.
 
 Express calls a Chat Completions-compatible API and delivers text through SSE. Browser cancellation cancels the provider request. A stream interrupted before `[DONE]` is an error. Network chunks are buffered until a complete SSE event is available before parsing JSON; splitting an event across network chunks does not invalidate its JSON.
 
@@ -25,7 +27,9 @@ Restart the server after environment changes. Values without the `VITE_` prefix 
 
 ## History and limits
 
-Chats are stored in SQLite through Knex: `ChatDialogue` holds dialogues, `ChatMessage` holds messages and indexed metadata, and `ChatSetting` holds the automatically generated HMAC-SHA256 signing key. Backups and migrations must preserve the database together with the key. Tokens do not expire; replacing the key revokes them.
+Доступ и диалоги хранятся через Knex в SQLite или PostgreSQL. `Token` учитывает обычные JWT типа `Auth`, подписанные `JWT_SECRET`. Для гостя `userId: null`; выдача доступа не создаёт пользователя. Выдача токена не создаёт диалог. `ChatDialogue.id` — идентификатор диалога, `tokenId` связывает его с доступом; `ChatMessage.chatDialogueId` ссылается на диалог. Nullable `userId` в обеих таблицах заполняется из проверенной пользовательской авторизации. При входе после анонимного начала диалог связывается с пользователем, но старые сообщения не переписываются. Для обратной связи `requestId` отличает обращения в разных открытиях формы и защищает повтор одной отправки от дублирования.
+
+Миграция `20261202000000_access_tokens.mjs` сохраняет старые идентификаторы диалогов, сообщения, ключ подписи и обычные токены. В SQLite используются нативные `ALTER TABLE` без пересоздания родительской таблицы, чтобы не вызвать каскадное удаление сообщений. Резервная копия должна включать БД вместе с ключом подписи. Токены не имеют срока истечения; замена ключа отзывает их.
 
 The server accepts messages up to 16000 characters. Context uses completed question/answer pairs, up to 39 messages including the new question and 64000 characters. Full history remains in the database. Tool results from the current turn are appended separately and are not covered by the overall context budget.
 
@@ -43,10 +47,10 @@ The `/admin-panel/chat/messages` and `/admin-panel/chat/dialogues` administratio
 
 - `chatMessageIndexes` returns the user-message and answer index.
 - `chatDialogues` lists dialogues.
-- `chatMessage(chatId, messageId)` returns one message.
-- `chatMessages(chatId, token)` returns dialogue messages.
+- `chatMessage(chatDialogueId, messageId)` returns one message.
+- `chatMessages(chatDialogueId, token)` returns dialogue messages.
 
-The first three queries require `currentUser.sudo === true`. Owners can read their history using a signed token in the `token` argument or `dialog-token` header. Administrators see all roles; token owners see only user/assistant messages. This includes diagnostic content in unsuccessful assistant messages: there is no separate public error projection yet.
+The first three queries require `currentUser.sudo === true`. Owners can read their history using a signed token in the `token` argument or `access-token` header. Administrators see all roles; token owners see only user/assistant messages. This includes diagnostic content in unsuccessful assistant messages: there is no separate public error projection yet.
 
 ## Tools and skills
 
@@ -94,11 +98,11 @@ latter. This verifies search execution, not which upstream search engine ran.
 
 `POST /api/chat` accepts `{ message, stream?: boolean }`. Omitting `stream` or setting it to `true` uses SSE. With `false`, model requests are non-streaming, and the server returns JSON `{ id, success: true, content, usage }` after executing tools and saving history. `stream_options` is sent to the model only in streaming mode. Errors before the response starts use an HTTP status and an error body; errors after SSE starts use a stream event. Original error messages are preserved in both cases.
 
-The widget mode is configured through `<ChatProvider stream={false}>`; the default is `true`. `sendMessageStream` accepts the mode as its fifth argument, after `AbortSignal`. In JSON mode, the whole answer is passed to `onChunk` once, followed by `onDone`. Tool explanations are included in the final text unless `CHAT_TOOL_EXPLANATIONS_ENABLED=false`. The shared 120-second timeout, cancellation, history, and token accounting apply in both modes.
+Режим виджета задаётся через `<ChatProvider stream={false}>`, по умолчанию используется `true`. `ChatProvider` получает функцию выдачи доступа из сгенерированного `useCreateAccessTokenMutation` и передаёт её четвёртым аргументом `sendMessageStream`; затем идут `AbortSignal` и режим `stream`. In JSON mode, the whole answer is passed to `onChunk` once, followed by `onDone`. Tool explanations are included in the final text unless `CHAT_TOOL_EXPLANATIONS_ENABLED=false`. The shared 120-second timeout, cancellation, history, and token accounting apply in both modes.
 
 ### Complete response through GraphQL
 
-The public `sendChatMessage(data: { token, message, pageUrl })` mutation calls streaming `POST /api/chat` over internal HTTP and collects the response until `[DONE]`. `token` is the dialogue token obtained from `createChatToken`; user authentication is not required. `pageUrl` is optional and is a fallback when the incoming `X-Chat-Page-Url` header is absent. The proxy forwards incoming application headers; transport headers are rebuilt for the internal request and user authorization is preserved and `dialog-token` carries the supplied dialogue token. Each user message’s validated page URL is included in model context, including historical messages. The mutation returns typed `id`, `success`, `content`, and `usage { inputTokens cachedTokens outputTokens }`. Unknown counters return `null`.
+Публичная мутация `sendChatMessage(data: { token, message, pageUrl })` вызывает потоковый `POST /api/chat` внутри сервиса и собирает ответ до `[DONE]`. Поле `token` содержит общий токен от `createAccessToken`, который прокси передаёт в `access-token`. Пользовательская авторизация сохраняется отдельно. `pageUrl` используется, когда нет заголовка `X-Chat-Page-Url`. Результат содержит `id`, `success`, `content` и `usage { inputTokens cachedTokens outputTokens }`; неизвестные счётчики возвращаются как `null`.
 
 Before `[DONE]`, the stream sends the final ID and aggregate usage across model calls using the existing event format. Errors and interrupted streams produce GraphQL errors rather than successful partial results. Closing the client connection cancels the internal request. The widget continues reading the stream directly; the feedback form uses the separate `submitFeedback` mutation.
 
@@ -127,10 +131,10 @@ Run the same agent from a server script:
 ```sh
 npm run chat -- "Hello"
 npm run chat -- --endpoint http://localhost:3000/api "Describe this site"
-npm run chat -- --endpoint http://localhost:3000/api --token DIALOGUE_TOKEN "Continue"
+npm run chat -- --endpoint http://localhost:3000/api --token ACCESS_TOKEN "Continue"
 ```
 
-The CLI uses the project environment and database, passes the supplied dialogue token to the agent for verification, prints the dialogue ID to stderr and answer content to stdout, and does not start an HTTP server. The endpoint is optional. If the model calls the GraphQL tool without an endpoint, the tool returns a configuration error to the model and the agent continues so it can explain the limitation to the user. SIGINT/SIGTERM cancel execution. Without `--token`, the CLI creates a new dialogue and prints its token to stderr for subsequent runs. Existing dialogues require `--token`; passing a bare dialogue ID is not supported. CLI runs do not send chat email notifications.
+CLI использует окружение и БД проекта, получает общий токен доступа или принимает его через `--token`. Диалог создаётся при первом обращении. Идентификатор диалога выводится в stderr, ответ — в stdout. Для продолжения передайте тот же токен. `SIGINT` и `SIGTERM` отменяют выполнение. CLI не отправляет почтовые уведомления чата. Без `--endpoint` GraphQL-инструмент возвращает агенту ошибку настройки, если агент пытается его вызвать.
 
 Architectural tests in `server/chat/agent/ChatAgent.test.ts` cover direct execution, shared context through nested tools, custom storage access, isolation between storage instances and cancellation followed by retry. Existing HTTP tests cover the transport contract.
 
@@ -138,16 +142,17 @@ The input context does not accept a dialogue ID. HTTP and CLI only obtain/pass t
 
 ## Codex mode
 
-`VITE_CHAT_AGENT=codex` selects the Codex transport; omitted or `legacy` keeps the original chat. Set it in the root `.env` for host development or `docker/.env` for Compose. Production requires rebuilding the frontend. The two modes use separate browser token keys.
+`VITE_CHAT_AGENT=codex` выбирает транспорт Codex; отсутствие значения или `legacy` сохраняет обычный движок. Переключение production требует пересборки фронтенда. Ключ `ACCESS_TOKEN`, выдача и проверка доступа общие для обоих движков; `/api/codex/token` больше не используется.
 
-`POST /api/codex/token` issues a signed visitor token without contacting Codex. Each `POST /api/codex` opens its own authenticated WebSocket, initializes it, creates a thread on the first message or resumes the existing thread, and streams the turn. Requests for different tokens can run concurrently. A second active request for the same token receives HTTP 409. After completion the adapter unsubscribes and closes the socket; browser cancellation interrupts the turn. This lock assumes one application process, as in the current Compose deployment.
+`POST /api/codex` открывает WebSocket, создаёт разговор через `thread/start` или продолжает его через `thread/resume`. `CodexDialog.chatDialogueId` — обязательная уникальная ссылка на `ChatDialogue.id`, `CodexDialog.threadId` — идентификатор разговора в API Codex. Сообщения пользователя, ответы и ошибки записываются в `ChatMessage`, доступны существующей админке и используют общий механизм уведомлений. Технические события Codex продолжают передаваться отдельно.
 
-Codex owns the conversation history. The adapter only persists the visitor-to-thread mapping in `website-sessions` inside its home. It does not write legacy chat tables or invoke legacy agent tools and email notifications. Tokens authorize a dialogue; possession of a token grants access to that dialogue.
+При первом получении общего доступа клиент передаёт сохранённые `chat_access_token` и `codex_chat_access_token` только для переноса. Обычный токен сохраняется, проверенный старый Codex JWT позволяет перенести файловую привязку в `CodexDialog`. Старый JWT больше не принимается при отправке сообщений. Старые JSON-файлы не удаляются; `CODEX_SESSION_DIRECTORY` нужен для их чтения при переносе. Прежняя история остаётся внутри Codex, новые сообщения учитываются в общей БД.
 
+Параллельные запросы разных диалогов разрешены; второй активный запрос того же Codex-диалога получает HTTP 409. После ответа соединение закрывается; отмена прерывает выполнение. Блокировка рассчитана на один процесс приложения, как и существующая конфигурация.
 Text retains the existing SSE delta format. Technical notifications are separate `{ codexEvent: { method, params } }` frames, including item lifecycle, tool progress, turn status and token usage events. The client exposes them through `StreamCallbacks.onEvent` and `ChatContext.technicalEvents` for the current request. A dedicated event UI is not implemented. The supplied minimal profile disables tools; event forwarding is ready for profiles that enable them. Interactive approvals are not implemented.
 
 The `codex` service uses `CODEX_HOME_PATH` (default `./codex/home/default`, relative to `docker/`) as a bind mount at `/codex/home`. The application mounts the same home at `/codex/home`; neither container uses separate mounts for its files or subdirectories. A new home needs `config.toml`, `model-catalog.json`, `auth.json`, `transport-token`, and a writable `website-sessions` directory. Configuration and model catalog files are individual to each home and are not tracked in Git. Use a new random transport token for an independent home. Keep runtime credentials and history out of Git. The entire `docker/codex` directory is excluded from the application build context; its own `.dockerignore` controls the separate Codex image build. Runtime home and binaries are excluded from development file serving.
 
 The image builds Codex and its Code Mode host from pinned sources inside Docker. Projects use the same versioned image and BuildKit compilation cache, with separate runtime homes. See [Docker installation and cache details](../../../../docker/codex/README.md). Authentication in the existing local home remains a separate copy, not automatic synchronization with subsequent primary-account sign-ins.
 
-For a host application, set `CODEX_SERVER_URL=ws://127.0.0.1:14500`, `CODEX_TRANSPORT_TOKEN_FILE=docker/codex/home/default/transport-token`, and `CODEX_SESSION_DIRECTORY=docker/codex/home/default/website-sessions`. `CODEX_PORT` changes the loopback-only port. Compose uses the full `${COMPOSE_PROJECT_NAME}-codex-1` container name for internal connections. When changing the home, recreate the Codex and application containers so all mounts use the same profile.
+For a host application, set `CODEX_SERVER_URL=ws://127.0.0.1:14500`, `CODEX_TRANSPORT_TOKEN_FILE=docker/codex/home/default/transport-token`, and `CODEX_SESSION_DIRECTORY=docker/codex/home/default/website-sessions` (для переноса старых сессий). `CODEX_PORT` changes the loopback-only port. Compose uses the full `${COMPOSE_PROJECT_NAME}-codex-1` container name for internal connections. When changing the home, recreate the Codex and application containers so all mounts use the same profile.

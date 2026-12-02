@@ -1,23 +1,66 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { CHAT_TOKEN_STORAGE_KEY, sendMessageStream } from './streamClient'
+import React from 'react'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { ApolloProvider } from '@apollo/client/react'
+import createApolloClient from 'app/gql/apolloClient/createApolloClient'
+import { useCreateAccessTokenMutation } from 'app/gql/generated'
+import type { CreateAccessTokenMutationFn } from 'app/gql/generated'
+import {
+  sendMessageStream as sendStream,
+  isCodexChat,
+  type StreamCallbacks,
+} from './streamClient'
+import { ACCESS_TOKEN } from '../../AccessToken/helpers/withAccessToken'
 import { apolloErrorReporter } from 'app/gql/apolloClient/createApolloClient/errorReporting'
 
-beforeEach(() => localStorage.clear())
-afterEach(() => vi.unstubAllGlobals())
+let createAccessToken: CreateAccessTokenMutationFn
+beforeEach(() => {
+  localStorage.clear()
+  const client = createApolloClient({ withWs: false })
+  const wrapper: React.FC<React.PropsWithChildren> = ({ children }) =>
+    React.createElement(ApolloProvider, { client, children })
+
+  const { result } = renderHook(useCreateAccessTokenMutation, { wrapper })
+  expect(result.current[1].called).toBe(false)
+  createAccessToken = result.current[0]
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+async function sendMessageStream(
+  message: string,
+  session: string,
+  callbacks: StreamCallbacks,
+  signal?: AbortSignal,
+  stream = true,
+): Promise<void> {
+  await act(async () => {
+    await sendStream(
+      message,
+      session,
+      callbacks,
+      createAccessToken,
+      signal,
+      stream,
+    )
+  })
+}
 
 it('получает и сохраняет токен до сообщения, затем повторно использует его', async () => {
   const fetchMock = vi.fn(
     async (url: string, options?: RequestInit): Promise<Response> => {
       if (new URL(url, window.location.origin).pathname === '/api/') {
         expect(JSON.parse(options?.body as string).operationName).toBe(
-          'CreateChatToken',
+          'createAccessToken',
         )
-        return Response.json({ data: { createChatToken: 'signed-token' } })
+        return Response.json({ data: { createAccessToken: 'signed-token' } })
       }
-      expect(localStorage.getItem(CHAT_TOKEN_STORAGE_KEY)).toBe('signed-token')
+      expect(localStorage.getItem(ACCESS_TOKEN)).toBe('signed-token')
       expect(options?.headers).toMatchObject({
-        'dialog-token': 'signed-token',
+        'access-token': 'signed-token',
       })
       expect(JSON.parse(options?.body as string)).toEqual({
         message: 'Вопрос',
@@ -31,12 +74,13 @@ it('получает и сохраняет токен до сообщения, �
 
   vi.stubGlobal('fetch', fetchMock)
   const callbacks = { onChunk: vi.fn(), onDone: vi.fn(), onError: vi.fn() }
+  expect(fetchMock).not.toHaveBeenCalled()
   await sendMessageStream('Вопрос', 'statistics-session', callbacks)
   await sendMessageStream('Вопрос', 'statistics-session', callbacks)
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
     `${window.location.origin}/api/`,
-    '/api/chat',
-    '/api/chat',
+    isCodexChat ? '/api/codex' : '/api/chat',
+    isCodexChat ? '/api/codex' : '/api/chat',
   ])
   expect(callbacks.onDone).toHaveBeenCalledTimes(2)
   expect(callbacks.onError).not.toHaveBeenCalled()
@@ -45,25 +89,25 @@ it('получает и сохраняет токен до сообщения, �
 it('не отправляет сообщение при ошибке выдачи токена', async () => {
   const log = vi
     .spyOn(apolloErrorReporter, 'error')
-    .mockImplementationOnce(() => undefined)
+    .mockImplementation(() => undefined)
 
   const fetchMock = vi
     .fn()
-    .mockResolvedValue(new Response(null, { status: 503 }))
+    .mockImplementation(async () => new Response(null, { status: 503 }))
 
   vi.stubGlobal('fetch', fetchMock)
   const callbacks = { onChunk: vi.fn(), onDone: vi.fn(), onError: vi.fn() }
   await sendMessageStream('Вопрос', 'session', callbacks)
-  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(fetchMock).toHaveBeenCalledTimes(3)
   expect(callbacks.onError).toHaveBeenCalledOnce()
-  expect(log).toHaveBeenCalledExactlyOnceWith(
+  expect(log).toHaveBeenCalledWith(
     '[Server error]: Response not successful: Received status code 503',
   )
   expect(callbacks.onDone).not.toHaveBeenCalled()
 })
 
 it('does not refresh on an unrelated HTTP 401', async () => {
-  localStorage.setItem(CHAT_TOKEN_STORAGE_KEY, 'invalid')
+  localStorage.setItem(ACCESS_TOKEN, 'invalid')
   const fetchMock = vi
     .fn()
     .mockResolvedValue(new Response(null, { status: 401 }))
@@ -71,7 +115,7 @@ it('does not refresh on an unrelated HTTP 401', async () => {
   vi.stubGlobal('fetch', fetchMock)
   const callbacks = { onChunk: vi.fn(), onDone: vi.fn(), onError: vi.fn() }
   await sendMessageStream('Вопрос', 'session', callbacks)
-  expect(localStorage.getItem(CHAT_TOKEN_STORAGE_KEY)).toBe('invalid')
+  expect(localStorage.getItem(ACCESS_TOKEN)).toBe('invalid')
   expect(fetchMock).toHaveBeenCalledTimes(1)
   expect(callbacks.onError).toHaveBeenCalledOnce()
 })
@@ -79,28 +123,28 @@ it('does not refresh on an unrelated HTTP 401', async () => {
 it('не отправляет сообщение при GraphQL-ошибке с HTTP 200', async () => {
   const log = vi
     .spyOn(apolloErrorReporter, 'error')
-    .mockImplementationOnce(() => undefined)
+    .mockImplementation(() => undefined)
 
   const fetchMock = vi
     .fn()
-    .mockResolvedValue(
+    .mockImplementation(async () =>
       Response.json({ data: null, errors: [{ message: 'Ошибка хранилища' }] }),
     )
 
   vi.stubGlobal('fetch', fetchMock)
   const callbacks = { onChunk: vi.fn(), onDone: vi.fn(), onError: vi.fn() }
   await sendMessageStream('Вопрос', 'session', callbacks)
-  expect(fetchMock).toHaveBeenCalledTimes(1)
-  expect(localStorage.getItem(CHAT_TOKEN_STORAGE_KEY)).toBeNull()
+  expect(fetchMock).toHaveBeenCalledTimes(3)
+  expect(localStorage.getItem(ACCESS_TOKEN)).toBeNull()
   expect(callbacks.onError).toHaveBeenCalledOnce()
-  expect(log).toHaveBeenCalledExactlyOnceWith(
+  expect(log).toHaveBeenCalledWith(
     '[GraphQL error]: Message: Ошибка хранилища, Location: undefined, Path: undefined',
   )
   expect(callbacks.onDone).not.toHaveBeenCalled()
 })
 
 it('sends the current page URL on every message after client-side navigation', async () => {
-  localStorage.setItem(CHAT_TOKEN_STORAGE_KEY, 'signed-token')
+  localStorage.setItem(ACCESS_TOKEN, 'signed-token')
   const originalUrl = window.location.href
   const pages: string[] = []
   vi.stubGlobal(
@@ -132,7 +176,7 @@ it('sends the current page URL on every message after client-side navigation', a
 it.each([true, false])(
   'доставляет ответ и передаёт режим stream=%s',
   async (stream) => {
-    localStorage.setItem(CHAT_TOKEN_STORAGE_KEY, 'signed-token')
+    localStorage.setItem(ACCESS_TOKEN, 'signed-token')
     const controller = new AbortController()
     vi.stubGlobal(
       'fetch',
@@ -175,7 +219,7 @@ it.each([true, false])(
 it.each([true, false])(
   'сообщает об ошибке ответа в режиме stream=%s',
   async (stream) => {
-    localStorage.setItem(CHAT_TOKEN_STORAGE_KEY, 'signed-token')
+    localStorage.setItem(ACCESS_TOKEN, 'signed-token')
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
@@ -197,7 +241,7 @@ it.each([true, false])(
 it.each([false, true])(
   'показывает исходную ошибку чата, поток: %s',
   async (stream) => {
-    localStorage.setItem(CHAT_TOKEN_STORAGE_KEY, 'signed-token')
+    localStorage.setItem(ACCESS_TOKEN, 'signed-token')
     const message = 'Недействительный токен чата'
     vi.stubGlobal(
       'fetch',
@@ -215,13 +259,13 @@ it.each([false, true])(
 )
 
 it.each([false, true])(
-  'refreshes an invalid dialogue token once, second failure=%s',
+  'восстанавливает доступ за три попытки, постоянный отказ=%s',
   async (failsAgain) => {
-    localStorage.setItem(CHAT_TOKEN_STORAGE_KEY, 'old-token')
+    localStorage.setItem(ACCESS_TOKEN, 'old-token')
     localStorage.setItem('token', 'user-jwt')
     const invalid = () =>
       Response.json(
-        { error: 'Invalid dialogue token', code: 'INVALID_DIALOG_TOKEN' },
+        { error: 'Invalid dialogue token', code: 'INVALID_ACCESS_TOKEN' },
         { status: 401 },
       )
 
@@ -229,7 +273,7 @@ it.each([false, true])(
       .fn()
       .mockResolvedValueOnce(invalid())
       .mockResolvedValueOnce(
-        Response.json({ data: { createChatToken: 'new-token' } }),
+        Response.json({ data: { createAccessToken: 'new-token' } }),
       )
       .mockResolvedValueOnce(
         failsAgain
@@ -240,16 +284,23 @@ it.each([false, true])(
             ),
       )
 
+    if (failsAgain) {
+      fetchMock
+        .mockResolvedValueOnce(
+          Response.json({ data: { createAccessToken: 'third-token' } }),
+        )
+        .mockResolvedValueOnce(invalid())
+    }
     vi.stubGlobal('fetch', fetchMock)
     const callbacks = { onChunk: vi.fn(), onDone: vi.fn(), onError: vi.fn() }
     await sendMessageStream('My profile', 'session', callbacks)
-    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock).toHaveBeenCalledTimes(failsAgain ? 5 : 3)
     for (const [index, token] of [
       [0, 'old-token'],
       [2, 'new-token'],
     ] as const) {
       expect(fetchMock.mock.calls[index][1].headers).toMatchObject({
-        'dialog-token': token,
+        'access-token': token,
         Authorization: 'Bearer user-jwt',
       })
       expect(JSON.parse(fetchMock.mock.calls[index][1].body)).toEqual({
@@ -258,10 +309,52 @@ it.each([false, true])(
       })
     }
     expect(localStorage.getItem('token')).toBe('user-jwt')
-    expect(localStorage.getItem(CHAT_TOKEN_STORAGE_KEY)).toBe(
+    expect(localStorage.getItem(ACCESS_TOKEN)).toBe(
       failsAgain ? null : 'new-token',
     )
     expect(callbacks.onError).toHaveBeenCalledTimes(failsAgain ? 1 : 0)
     expect(callbacks.onDone).toHaveBeenCalledTimes(failsAgain ? 0 : 1)
   },
 )
+
+it('использует тот же доступ в режиме Codex и восстанавливает его после отказа', async () => {
+  vi.stubEnv('VITE_CHAT_AGENT', 'codex')
+  vi.resetModules()
+  try {
+    const { sendMessageStream: sendCodex } = await import('./streamClient')
+    localStorage.setItem(ACCESS_TOKEN, 'old')
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json(
+          { code: 'INVALID_ACCESS_TOKEN', error: 'Отказ' },
+          { status: 401 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ data: { createAccessToken: 'shared' } }),
+      )
+      .mockResolvedValueOnce(
+        new Response('data: [DONE]\n\n', {
+          headers: { 'Content-Type': 'text/event-stream' },
+        }),
+      )
+
+    vi.stubGlobal('fetch', fetchMock)
+    const callbacks = { onChunk: vi.fn(), onDone: vi.fn(), onError: vi.fn() }
+    await act(async () => {
+      await sendCodex('Привет', 'session', callbacks, createAccessToken)
+    })
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/api/codex',
+      `${window.location.origin}/api/`,
+      '/api/codex',
+    ])
+    expect(localStorage.getItem(ACCESS_TOKEN)).toBe('shared')
+    expect(callbacks.onDone).toHaveBeenCalledOnce()
+    expect(callbacks.onError).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  }
+})

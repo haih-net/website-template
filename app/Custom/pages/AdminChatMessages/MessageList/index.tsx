@@ -93,7 +93,10 @@ export const MessageList: React.FC = () => {
             {entries
               .slice(current * pageSize, (current + 1) * pageSize)
               .map((entry) => (
-                <MessageRow key={`${entry.chatId}:${entry.id}`} entry={entry} />
+                <MessageRow
+                  key={`${entry.chatDialogueId}:${entry.id}`}
+                  entry={entry}
+                />
               ))}
           </div>
         </>

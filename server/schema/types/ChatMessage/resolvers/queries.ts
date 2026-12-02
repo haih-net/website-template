@@ -6,14 +6,14 @@ import { chatDialogueArgs } from '../../ChatDialogue/inputs'
 
 builder.queryField('chatMessage', (t) =>
   t.field({
-    authScopes: (_parent, { chatId, token }) => ({
-      $any: { sudo: true, chatToken: { chatId, token } },
+    authScopes: (_parent, { chatDialogueId, token }) => ({
+      $any: { sudo: true, dialogueAccess: { chatDialogueId, token } },
     }),
     type: ChatMessage,
     nullable: true,
     args: chatMessageArgs,
-    resolve: async (_root, { chatId, messageId }, ctx) => {
-      const messages = await chatStorage.read(chatId)
+    resolve: async (_root, { chatDialogueId, messageId }, ctx) => {
+      const messages = await chatStorage.read(chatDialogueId)
       return (
         messages.find(
           (message) =>
@@ -29,14 +29,14 @@ builder.queryField('chatMessage', (t) =>
 
 builder.queryField('chatMessages', (t) =>
   t.field({
-    authScopes: (_parent, { chatId, token }) => ({
-      $any: { sudo: true, chatToken: { chatId, token } },
+    authScopes: (_parent, { chatDialogueId, token }) => ({
+      $any: { sudo: true, dialogueAccess: { chatDialogueId, token } },
     }),
     type: [ChatMessage],
     nullable: false,
     args: chatDialogueArgs,
-    resolve: async (_root, { chatId }, ctx) => {
-      const messages = await chatStorage.read(chatId)
+    resolve: async (_root, { chatDialogueId }, ctx) => {
+      const messages = await chatStorage.read(chatDialogueId)
       return ctx.currentUser?.sudo === true
         ? messages
         : messages.filter(({ role }) => role === 'user' || role === 'assistant')

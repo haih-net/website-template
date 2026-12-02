@@ -1,3 +1,4 @@
+import { useCreateAccessTokenMutation } from 'app/gql/generated'
 import React, {
   createContext,
   useContext,
@@ -60,6 +61,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
   placeholder = 'Напишите сообщение...',
   stream = true,
 }) => {
+  const [createAccessToken] = useCreateAccessTokenMutation()
   const snackbar = useSnackbar()
   const [isOpen, setIsOpen] = useState(false)
   const [isExpanded, setIsExpanded] = useState(false)
@@ -287,6 +289,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
             },
             onError: handleError,
           },
+          createAccessToken,
           controller.signal,
           stream,
         )
@@ -295,6 +298,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
       }
     },
     [
+      createAccessToken,
       snackbar,
       stream,
       getSessionId,

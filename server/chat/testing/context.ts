@@ -6,7 +6,7 @@ import {
 } from '../agent/context'
 
 export function createToolContext<S extends AgentStorage>(
-  input: AgentContextInput<S> & { chatId: string },
+  input: AgentContextInput<S> & { chatDialogueId: string },
 ): AgentContext<S> {
-  return { ...createAgentContext(input), chatId: input.chatId }
+  return { ...createAgentContext(input), chatDialogueId: input.chatDialogueId }
 }

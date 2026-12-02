@@ -9,7 +9,8 @@ for (const sudo of [false, true]) {
     const entries = Array.from({ length: 21 }, (_, index) => ({
       __typename: 'ChatMessageIndex',
       id: `message-${index}`,
-      chatId: 'a'.repeat(48),
+      chatDialogueId: 'a'.repeat(48),
+      userId: null,
       role: index % 2 ? 'assistant' : 'user',
       success: index === 20 ? false : index === 0 ? null : true,
       status: index === 20 ? 'error' : index === 0 ? 'unknown' : 'success',

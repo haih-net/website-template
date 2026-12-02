@@ -1,3 +1,4 @@
+import { createContext } from '../../../../context'
 import { errorReporter } from '../../../../errorLogging'
 import { chatStorage, type ChatStorage } from '../../../../chat/storage'
 import type { Request } from 'express'
@@ -6,6 +7,7 @@ import { sendEmail } from './sendEmail'
 
 export interface FeedbackInput {
   token: string
+  requestId: string
   contacts: string
   message: string
 }
@@ -46,29 +48,38 @@ export function createFeedback(
 
   return {
     async submit(input: FeedbackInput, req: Request): Promise<string> {
+      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(input.requestId)) {
+        return fail('Некорректный идентификатор обращения')
+      }
       const address = req.socket.remoteAddress || 'unknown'
-      let chatId: string | null
-      let channel: string | null
+      let chatDialogueId: string | null
+      let userId: string | undefined
       try {
-        chatId = await storage.verify(`Bearer ${input.token}`)
-        channel = chatId ? await storage.channel(chatId) : null
+        const { currentUser } = await createContext(req, storage.database)
+        userId = currentUser?.id
+        chatDialogueId = await storage.resolveDialogue(
+          input.token,
+          userId,
+          'feedback',
+          input.requestId,
+        )
       } catch (error) {
         errorReporter.error('Feedback dialogue verification failed', error)
         return fail(
           'Не удалось проверить диалог: хранилище сообщений недоступно. Сообщение ещё не сохранено. Попробуйте отправить позже.',
         )
       }
-      if (!chatId || channel !== 'feedback') {
-        return fail(
-          'Не удалось подтвердить диалог: токен недействителен или относится к другому каналу. Закройте форму и откройте её снова.',
-        )
+      if (!chatDialogueId) {
+        throw new GraphQLError('Недействительный токен доступа', {
+          extensions: { code: 'INVALID_ACCESS_TOKEN' },
+        })
       }
       for (const [key, value] of states) {
         if (now() - value.issued >= 30 * 60000 && !value.pending) {
           states.delete(key)
         }
       }
-      let state = states.get(chatId)
+      let state = states.get(chatDialogueId)
       if (!state) {
         if (states.size >= 5000) {
           return fail(
@@ -76,7 +87,7 @@ export function createFeedback(
           )
         }
         state = { address, issued: now() }
-        states.set(chatId, state)
+        states.set(chatDialogueId, state)
       }
       const contacts = input.contacts.trim(),
         message = input.message.trim()
@@ -108,8 +119,9 @@ export function createFeedback(
         let created: boolean
         try {
           created = await storage.appendFeedback(
-            chatId,
+            chatDialogueId,
             `Контакты:\n${contacts}\n\nСообщение:\n${message}`,
+            userId,
           )
         } catch (error) {
           errorReporter.error('Feedback storage failed', error)
@@ -126,8 +138,8 @@ export function createFeedback(
           void Promise.resolve()
             .then(() =>
               send(
-                `Сайт: ${origin}\nДиалог: ${chatId}\nКонтакты:\n${contacts}\n\nСообщение:\n${message}`,
-                chatId,
+                `Сайт: ${origin}\nДиалог: ${chatDialogueId}\nКонтакты:\n${contacts}\n\nСообщение:\n${message}`,
+                chatDialogueId,
               ),
             )
             .catch((error) => {

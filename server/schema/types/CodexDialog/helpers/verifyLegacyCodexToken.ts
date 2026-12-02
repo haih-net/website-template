@@ -1,15 +1,9 @@
 import jwt from 'jsonwebtoken'
-import { codexSecret } from './connectCodex'
+import { codexSecret } from '../../../../codex/helpers/connectCodex'
 
-export function issueSessionToken(sessionId: string): string {
-  return jwt.sign({ sessionId }, codexSecret(), {
-    algorithm: 'HS256',
-    audience: 'website-codex-chat',
-    issuer: 'website-chat',
-  })
-}
-
-export function verifySessionToken(token: string | undefined): string | null {
+export function verifyLegacyCodexToken(
+  token: string | undefined,
+): string | null {
   if (!token) {
     return null
   }

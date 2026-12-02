@@ -70,7 +70,7 @@ for (const provider of providers) {
             .execute(
               createAgentContext({
                 storage: new MemoryStorage(),
-                chatId: 'live-search',
+                chatDialogueId: 'live-search',
                 endpoint: 'http://unused.invalid/api',
                 signal: AbortSignal.timeout(110000),
               }),

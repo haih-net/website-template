@@ -15,7 +15,8 @@ export const ChatMessageIndex = builder
       success: t.exposeBoolean('success', { nullable: true }),
       pageUrl: t.exposeString('pageUrl', { nullable: true }),
       status: t.exposeString('status', { nullable: false }),
-      chatId: t.exposeString('chatId', { nullable: false }),
+      chatDialogueId: t.exposeString('chatDialogueId', { nullable: false }),
+      userId: t.exposeString('userId', { nullable: true }),
       createdAt: t.exposeString('createdAt', { nullable: false }),
       role: t.exposeString('role', { nullable: false }),
     }),
@@ -26,7 +27,8 @@ export const ChatDialogue = builder
   .implement({
     fields: (t) => ({
       channel: t.exposeString('channel', { nullable: false }),
-      chatId: t.exposeString('chatId', { nullable: false }),
+      id: t.exposeString('id', { nullable: false }),
+      userId: t.exposeString('userId', { nullable: true }),
       createdAt: t.exposeString('createdAt', { nullable: false }),
     }),
   })

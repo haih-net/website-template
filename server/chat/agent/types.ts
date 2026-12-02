@@ -1,7 +1,7 @@
 import type { TokenUsage } from '../storage'
 
 export type AgentEvent =
-  | { type: 'authenticated'; chatId: string }
+  | { type: 'authenticated'; chatDialogueId: string }
   | { type: 'ready' }
   | { type: 'content'; content: string }
 

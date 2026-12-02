@@ -5,17 +5,17 @@ export class MemoryStorage implements AgentStorage {
   readonly messages = new Map<string, StoredMessage[]>()
   readonly values = new Map<string, string>()
 
-  async verify(authorization: string | undefined): Promise<string | null> {
-    return authorization === 'Bearer test-token' ? 'same-dialogue' : null
+  async resolveDialogue(token: string | undefined): Promise<string | null> {
+    return token === 'test-token' ? 'same-dialogue' : null
   }
 
-  async read(chatId: string): Promise<StoredMessage[]> {
-    return [...(this.messages.get(chatId) ?? [])]
+  async read(chatDialogueId: string): Promise<StoredMessage[]> {
+    return [...(this.messages.get(chatDialogueId) ?? [])]
   }
 
-  async append(chatId: string, message: StoredMessage): Promise<void> {
-    const messages = this.messages.get(chatId) ?? []
+  async append(chatDialogueId: string, message: StoredMessage): Promise<void> {
+    const messages = this.messages.get(chatDialogueId) ?? []
     messages.push(message)
-    this.messages.set(chatId, messages)
+    this.messages.set(chatDialogueId, messages)
   }
 }

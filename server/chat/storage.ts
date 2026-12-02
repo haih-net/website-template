@@ -1,5 +1,6 @@
+import { verifyToken } from '../schema/types/User/helpers/auth'
 import { lockDatabaseWrite } from '../database/lock'
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import type { Knex } from 'knex'
 import { getDatabase } from '../database'
 
@@ -10,6 +11,7 @@ export interface TokenUsage {
 }
 
 export interface Message {
+  userId?: string | null
   role: 'user' | 'assistant' | 'tool_call' | 'tool'
   content: string
   id?: string
@@ -23,14 +25,16 @@ export interface Message {
 export type DialogueChannel = 'chat' | 'feedback'
 
 export interface DialogueIndex {
+  userId: string | null
   channel: DialogueChannel
-  chatId: string
+  id: string
   createdAt: string
 }
 
 export interface MessageIndex {
+  userId?: string | null
   pageUrl?: string
-  chatId: string
+  chatDialogueId: string
   usage?: TokenUsage
   id: string
   role: Message['role']
@@ -42,8 +46,9 @@ export interface MessageIndex {
 export type StoredMessage = Message & { id: string; createdAt: string }
 
 interface MessageRow {
+  userId: string | null
   indexed: number
-  chatId: string
+  chatDialogueId: string
   payload: string
 }
 
@@ -54,55 +59,51 @@ export class ChatStorage {
     return this.providedDatabase ?? getDatabase()
   }
 
-  private async getSecret(): Promise<Buffer> {
-    await this.database('ChatSetting')
-      .insert({
-        id: 'signing-key',
-        value: randomBytes(32).toString('hex'),
-      })
-      .onConflict('id')
-      .ignore()
-    const row = await this.database<{ id: string; value: string }>(
-      'ChatSetting',
-    )
-      .where({ id: 'signing-key' })
-      .first()
-
-    if (!row) {
-      throw new Error('Chat signing key is missing')
-    }
-    return Buffer.from(row.value, 'hex')
-  }
-
-  async issue(channel: DialogueChannel = 'chat'): Promise<string> {
-    const id = randomBytes(24).toString('hex')
-    const signature = createHmac('sha256', await this.getSecret())
-      .update(id)
-      .digest('hex')
-
-    await this.database('ChatDialogue').insert({
-      chatId: id,
-      channel,
-      createdAt: new Date(),
-    })
-    return `${id}.${signature}`
-  }
-
-  async verify(authorization: string | undefined): Promise<string | null> {
-    const match = /^Bearer ([a-f0-9]{48})\.([a-f0-9]{64})$/.exec(
-      authorization || '',
-    )
-
-    if (!match) {
+  async resolveDialogue(
+    token: string | undefined,
+    userId?: string,
+    channel: DialogueChannel = 'chat',
+    requestId = '',
+  ): Promise<string | null> {
+    const tokenId = (await verifyToken(token, this.database))?.id
+    if (!tokenId) {
       return null
     }
-    const expected = createHmac('sha256', await this.getSecret())
-      .update(match[1])
-      .digest()
+    return this.database.transaction(async (trx) => {
+      await lockDatabaseWrite(trx, `access:${tokenId}`)
+      const where = { tokenId, channel, requestId }
+      let row = await trx<{ id: string; userId: string | null }>('ChatDialogue')
+        .where(where)
+        .first()
 
-    return timingSafeEqual(expected, Buffer.from(match[2], 'hex'))
-      ? match[1]
-      : null
+      if (!row) {
+        row = { id: randomBytes(24).toString('hex'), userId: userId ?? null }
+        await trx('ChatDialogue').insert({
+          ...where,
+          ...row,
+          createdAt: new Date(),
+        })
+      } else if (userId && !row.userId) {
+        await trx('ChatDialogue')
+          .where({ id: row.id })
+          .whereNull('userId')
+          .update({ userId })
+      }
+      return row.id
+    })
+  }
+
+  async hasAccess(
+    id: string,
+    token: string | null | undefined,
+  ): Promise<boolean> {
+    const tokenId = (await verifyToken(token, this.database))?.id
+    if (!tokenId) {
+      return false
+    }
+    return Boolean(
+      await this.database('ChatDialogue').where({ id, tokenId }).first('id'),
+    )
   }
 
   private validateId(id: string): void {
@@ -113,33 +114,39 @@ export class ChatStorage {
 
   async listDialogues(): Promise<DialogueIndex[]> {
     const rows = await this.database<{
-      chatId: string
+      id: string
+      userId: string | null
       createdAt: Date
       channel: DialogueChannel
     }>('ChatDialogue')
       .select('*')
       .orderBy('createdAt', 'desc')
-      .orderBy('chatId', 'asc')
+      .orderBy('id', 'asc')
 
-    return rows.map(({ chatId, createdAt, channel }) => ({
+    return rows.map(({ id, userId, createdAt, channel }) => ({
       channel,
-      chatId,
+      id,
+      userId,
       createdAt: createdAt.toISOString(),
     }))
   }
 
   async channel(id: string): Promise<DialogueChannel | null> {
     const row = await this.database<{
-      chatId: string
+      id: string
       channel: DialogueChannel
     }>('ChatDialogue')
-      .where({ chatId: id })
+      .where({ id })
       .first()
 
     return row?.channel ?? null
   }
 
-  async appendFeedback(id: string, content: string): Promise<boolean> {
+  async appendFeedback(
+    id: string,
+    content: string,
+    userId?: string,
+  ): Promise<boolean> {
     return this.database.transaction(async (trx) => {
       await lockDatabaseWrite(trx, `chat:${id}`)
       const storage = new ChatStorage(trx)
@@ -158,6 +165,7 @@ export class ChatStorage {
       }
       await storage.append(id, {
         id: 'feedback',
+        userId,
         role: 'user',
         content,
         createdAt: new Date().toISOString(),
@@ -169,14 +177,15 @@ export class ChatStorage {
 
   async listMessages(): Promise<MessageIndex[]> {
     const rows = await this.database<MessageRow>('ChatMessage')
-      .select('chatId', 'payload')
+      .select('chatDialogueId', 'userId', 'payload')
       .where({ indexed: 1 })
       .orderBy('sequence')
 
-    return rows.map(({ chatId, payload }) => {
+    return rows.map(({ chatDialogueId, userId, payload }) => {
       const message = JSON.parse(payload) as StoredMessage
       return {
-        chatId,
+        chatDialogueId,
+        userId,
         id: message.id,
         pageUrl: message.pageUrl,
         role: message.role,
@@ -204,11 +213,12 @@ export class ChatStorage {
       throw new Error('Некорректные метаданные сообщения')
     }
     await this.database('ChatDialogue')
-      .insert({ chatId: id, createdAt: new Date() })
-      .onConflict('chatId')
+      .insert({ id, userId: message.userId ?? null, createdAt: new Date() })
+      .onConflict('id')
       .ignore()
     await this.database('ChatMessage').insert({
-      chatId: id,
+      chatDialogueId: id,
+      userId: message.userId ?? null,
       id: message.id,
       role: message.role,
       indexed: message.role === 'user' || message.role === 'assistant' ? 1 : 0,
@@ -230,7 +240,7 @@ export class ChatStorage {
       await storage.append(id, message)
       const previous = await trx<MessageRow>('ChatMessage')
         .select('payload')
-        .where({ chatId: id })
+        .where({ chatDialogueId: id })
         .orderBy('sequence', 'desc')
         .offset(1)
         .first()
@@ -245,11 +255,14 @@ export class ChatStorage {
   async read(id: string): Promise<Message[]> {
     this.validateId(id)
     const rows = await this.database<MessageRow>('ChatMessage')
-      .select('payload')
-      .where({ chatId: id })
+      .select('payload', 'userId')
+      .where({ chatDialogueId: id })
       .orderBy('sequence')
 
-    return rows.map(({ payload }) => JSON.parse(payload) as Message)
+    return rows.map(({ payload, userId }) => ({
+      ...(JSON.parse(payload) as Message),
+      ...(userId ? { userId } : {}),
+    }))
   }
 
   async save(id: string, messages: Message[]): Promise<void> {
@@ -257,13 +270,14 @@ export class ChatStorage {
     await this.database.transaction(async (trx) => {
       await lockDatabaseWrite(trx, `chat:${id}`)
       await trx('ChatDialogue')
-        .insert({ chatId: id, createdAt: new Date() })
-        .onConflict('chatId')
+        .insert({ id, createdAt: new Date() })
+        .onConflict('id')
         .ignore()
-      await trx('ChatMessage').where({ chatId: id }).delete()
+      await trx('ChatMessage').where({ chatDialogueId: id }).delete()
       for (const message of messages) {
         await trx('ChatMessage').insert({
-          chatId: id,
+          chatDialogueId: id,
+          userId: message.userId ?? null,
           id: message.id ?? null,
           role: message.role,
           indexed:

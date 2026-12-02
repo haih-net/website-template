@@ -20,7 +20,7 @@ export const DialogueList: React.FC = () => {
       {dialogues.length === 0 && <p>Диалогов пока нет</p>}
       <div className="dialogue-grid">
         {dialogues.map((dialogue) => (
-          <DialogueCard key={dialogue.chatId} dialogue={dialogue} />
+          <DialogueCard key={dialogue.id} dialogue={dialogue} />
         ))}
       </div>
     </>

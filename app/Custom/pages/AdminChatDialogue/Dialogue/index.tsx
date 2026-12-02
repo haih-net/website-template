@@ -1,15 +1,17 @@
 import { useChatMessagesQuery } from 'app/gql/generated'
 import { ChatMessage } from './ChatMessage'
 
-export const Dialogue: React.FC<{ chatId: string }> = ({ chatId }) => {
+export const Dialogue: React.FC<{ chatDialogueId: string }> = ({
+  chatDialogueId,
+}) => {
   const { data, loading, error } = useChatMessagesQuery({
-    variables: { chatId },
+    variables: { chatDialogueId },
     fetchPolicy: 'network-only',
   })
 
   return (
     <>
-      <code>{chatId}</code>
+      <code>{chatDialogueId}</code>
       {loading && <p role="status">Загрузка диалога…</p>}
       {error && <p role="alert">Не удалось загрузить диалог</p>}
       {data?.chatMessages.length === 0 && <p>В диалоге пока нет сообщений</p>}

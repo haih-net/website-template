@@ -1,17 +1,18 @@
-query chatMessage($chatId: String!, $messageId: String!) {
-  chatMessage(chatId: $chatId, messageId: $messageId) {
+query chatMessage($chatDialogueId: String!, $messageId: String!) {
+  chatMessage(chatDialogueId: $chatDialogueId, messageId: $messageId) {
     ...ChatMessage_
   }
 }
 
-query chatMessages($chatId: String!, $token: String) {
-  chatMessages(chatId: $chatId, token: $token) {
+query chatMessages($chatDialogueId: String!, $token: String) {
+  chatMessages(chatDialogueId: $chatDialogueId, token: $token) {
     ...ChatMessageNoNesting
   }
 }
 
 fragment ChatMessageNoNesting on ChatMessage {
   id
+  userId
   createdAt
   role
   pageUrl
@@ -29,10 +30,6 @@ fragment ChatMessage_ on ChatMessage {
   ...ChatMessageNoNesting
 }
 
-mutation CreateChatToken {
-  createChatToken(data: {})
-}
-
 mutation SendChatMessage($data: ChatMessageSendDataInput!) {
   sendChatMessage(data: $data) {
     id
@@ -44,4 +41,8 @@ mutation SendChatMessage($data: ChatMessageSendDataInput!) {
       outputTokens
     }
   }
+}
+
+mutation submitFeedback($data: ChatMessageSubmitFeedbackDataInput!) {
+  submitFeedback(data: $data)
 }

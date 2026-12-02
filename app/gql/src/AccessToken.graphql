@@ -1,0 +1,3 @@
+mutation createAccessToken($data: AccessTokenCreateDataInput) {
+  createAccessToken(data: $data)
+}

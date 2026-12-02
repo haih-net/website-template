@@ -97,7 +97,7 @@ it('runs without HTTP and shares context and custom storage with nested tools', 
     })
   runContext.receive = async (message, current) => {
     seen.push(current)
-    await current.storage.append(current.chatId, message)
+    await current.storage.append(current.chatDialogueId, message)
   }
   const events: string[] = []
   const result = await new ChatAgent().run('Start', 'test-token', runContext, {
@@ -244,14 +244,14 @@ it.each([undefined, '', 'invalid-token', 'same-dialogue'])(
 it('derives the dialogue from the verified token, ignoring caller-supplied IDs', async () => {
   const runContext = {
     ...context(new MemoryStorage()),
-    chatId: 'another-dialogue',
+    chatDialogueId: 'another-dialogue',
   }
 
-  const verify = vi.spyOn(runContext.storage, 'verify')
+  const verify = vi.spyOn(runContext.storage, 'resolveDialogue')
   await new ChatAgent().run('Hello', 'test-token', runContext, {
     stream: false,
   })
-  expect(verify).toHaveBeenCalledExactlyOnceWith('Bearer test-token')
+  expect(verify).toHaveBeenCalledExactlyOnceWith('test-token', undefined)
   expect(await runContext.storage.read('another-dialogue')).toEqual([])
   expect(await runContext.storage.read('same-dialogue')).toHaveLength(2)
 })

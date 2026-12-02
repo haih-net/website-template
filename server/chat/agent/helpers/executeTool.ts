@@ -10,8 +10,9 @@ export async function executeTool<S extends AgentStorage>(
   context: AgentContext<S>,
   onContent: (content: string) => Promise<void>,
 ): Promise<string> {
-  const { storage, chatId } = context
-  await storage.append(chatId, {
+  const { storage, chatDialogueId } = context
+  await storage.append(chatDialogueId, {
+    userId: context.userId,
     id: randomUUID(),
     createdAt: new Date().toISOString(),
     role: 'tool_call',
@@ -44,12 +45,13 @@ export async function executeTool<S extends AgentStorage>(
     }
     result = await tool.execute(context)
   } catch (error) {
-    logDevError('chat.tool', error, { chatId, toolCallId: call.id })
+    logDevError('chat.tool', error, { chatDialogueId, toolCallId: call.id })
     result = JSON.stringify({
       error: error instanceof Error ? error.message : 'Tool failed',
     })
   }
-  await storage.append(chatId, {
+  await storage.append(chatDialogueId, {
+    userId: context.userId,
     id: randomUUID(),
     createdAt: new Date().toISOString(),
     role: 'tool',

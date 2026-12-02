@@ -1,3 +1,4 @@
+import { createToken } from '../server/schema/types/User/helpers/auth'
 import '../server/env'
 import { parseArgs } from 'node:util'
 import { ChatAgent } from '../server/chat/agent/ChatAgent'
@@ -32,7 +33,9 @@ async function main(): Promise<void> {
   process.once('SIGTERM', cancel)
   try {
     await migrateDatabase(db)
-    const token = values.token ?? (await chatStorage.issue())
+    const token =
+      values.token ?? (await createToken(null, chatStorage.database))
+
     if (values.token === undefined) {
       console.error(`Token: ${token}`)
     }
@@ -45,7 +48,7 @@ async function main(): Promise<void> {
     await new ChatAgent().run(message, token, context, {
       onEvent: (event) => {
         if (event.type === 'authenticated') {
-          console.error(`Dialogue: ${event.chatId}`)
+          console.error(`Dialogue: ${event.chatDialogueId}`)
         }
         if (event.type === 'content') {
           process.stdout.write(event.content)

@@ -6,6 +6,10 @@ import { ChatProvider, useChatContext } from '.'
 import { sendMessageStream } from '../../lib/streamClient'
 import { recordStatistics } from 'app/components/Statistics'
 
+const { createAccessToken } = vi.hoisted(() => ({ createAccessToken: vi.fn() }))
+vi.mock('app/gql/generated', () => ({
+  useCreateAccessTokenMutation: () => [createAccessToken],
+}))
 vi.mock('../../lib/streamClient', () => ({ sendMessageStream: vi.fn() }))
 vi.mock('app/components/Statistics', () => ({
   recordStatistics: vi.fn(),
@@ -96,7 +100,7 @@ it.each(['empty', 'duplicate', 'long', 'cancelled', 'error-then-done'])(
   'records completed responses correctly: %s',
   async (mode) => {
     vi.mocked(sendMessageStream).mockImplementation(
-      async (_text, _session, callbacks, signal) => {
+      async (_text, _session, callbacks, _createAccessToken, signal) => {
         if (mode !== 'empty') {
           callbacks.onChunk(mode === 'long' ? 'я'.repeat(700) : 'Ответ')
         }
@@ -201,7 +205,10 @@ it.each([true, false])(
     await act(async () => {
       await result.current.submitMessage('Вопрос')
     })
-    expect(vi.mocked(sendMessageStream).mock.calls[0][4]).toBe(stream)
+    expect(vi.mocked(sendMessageStream).mock.calls[0][3]).toBe(
+      createAccessToken,
+    )
+    expect(vi.mocked(sendMessageStream).mock.calls[0][5]).toBe(stream)
     expect(result.current.messages[1].text).toBe('Ответ')
     expect(result.current.isLoading).toBe(false)
   },

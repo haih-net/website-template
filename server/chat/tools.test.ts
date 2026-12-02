@@ -94,7 +94,7 @@ it('возвращает сведения о помощнике с готовы�
     const controller = new AbortController()
     const context = createAgentContext({
       storage: new MemoryStorage(),
-      chatId: 'tools',
+      chatDialogueId: 'tools',
       endpoint: 'http://unused.invalid',
       signal: controller.signal,
     })

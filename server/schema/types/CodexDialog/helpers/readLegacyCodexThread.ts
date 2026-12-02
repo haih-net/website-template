@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 function sessionPath(sessionId: string): string {
@@ -11,7 +11,7 @@ function sessionPath(sessionId: string): string {
   )
 }
 
-export async function readSessionThread(
+export async function readLegacyCodexThread(
   sessionId: string,
 ): Promise<string | null> {
   try {
@@ -39,17 +39,4 @@ export async function readSessionThread(
     }
     throw error
   }
-}
-
-export async function saveSessionThread(
-  sessionId: string,
-  threadId: string,
-): Promise<void> {
-  const directory =
-    process.env.CODEX_SESSION_DIRECTORY || 'storage/codex-sessions'
-
-  await mkdir(directory, { recursive: true })
-  const path = sessionPath(sessionId)
-  await writeFile(`${path}.tmp`, JSON.stringify({ threadId }), { mode: 0o600 })
-  await rename(`${path}.tmp`, path)
 }

@@ -21,7 +21,7 @@ const signal = new AbortController().signal
 const context = () =>
   createAgentContext({
     storage: new MemoryStorage(),
-    chatId: 'search',
+    chatDialogueId: 'search',
     endpoint: 'http://unused.invalid/api',
     signal,
   })

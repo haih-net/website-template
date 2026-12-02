@@ -113,3 +113,13 @@ export const UserSignupDataInput = builder.inputType('UserSignupDataInput', {
     isAiAgent: t.boolean(),
   }),
 })
+
+export const AccessTokenCreateDataInput = builder.inputType(
+  'AccessTokenCreateDataInput',
+  {
+    fields: (t) => ({
+      legacyChatToken: t.string(),
+      legacyCodexToken: t.string(),
+    }),
+  },
+)

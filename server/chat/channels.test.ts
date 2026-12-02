@@ -1,3 +1,5 @@
+import { createToken } from '../schema/types/User/helpers/auth'
+import { requireDialogue } from './testing/requireDialogue'
 import Database from 'better-sqlite3'
 import { afterEach, expect, it } from 'vitest'
 import { initializeSchema } from '../database/schema'
@@ -44,13 +46,23 @@ it('persists the selected channel and defaults old callers to chat', async () =>
   await migrateDatabase(database)
   databases.push(database)
   const storage = new ChatStorage(database)
-  const chat = (await storage.issue()).split('.')[0]
-  const feedback = (await storage.issue('feedback')).split('.')[0]
+  const chat = await requireDialogue(
+    storage,
+    await createToken(null, storage.database),
+  )
+
+  const feedback = await requireDialogue(
+    storage,
+    await createToken(null, storage.database),
+    undefined,
+    'feedback',
+  )
+
   const restored = new ChatStorage(database)
   expect(await restored.listDialogues()).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ chatId: chat, channel: 'chat' }),
-      expect.objectContaining({ chatId: feedback, channel: 'feedback' }),
+      expect.objectContaining({ id: chat, channel: 'chat' }),
+      expect.objectContaining({ id: feedback, channel: 'feedback' }),
     ]),
   )
 })

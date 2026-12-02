@@ -7,7 +7,7 @@ import {
 } from './styles'
 
 export const AdminChatDialoguePageView: React.FC = () => {
-  const { chatId } = useParams<{ chatId: string }>()
+  const { chatDialogueId } = useParams<{ chatDialogueId: string }>()
   return (
     <AdminChatDialoguePageViewStyled>
       <AdminChatDialoguePageViewHeaderStyled>
@@ -19,8 +19,8 @@ export const AdminChatDialoguePageView: React.FC = () => {
           <Link to="/admin-panel/chat/messages">← Сообщения чата</Link>
         </nav>
       </AdminChatDialoguePageViewHeaderStyled>
-      {chatId && /^[a-f0-9]{48}$/.test(chatId) ? (
-        <Dialogue chatId={chatId} />
+      {chatDialogueId && /^[a-f0-9]{48}$/.test(chatDialogueId) ? (
+        <Dialogue chatDialogueId={chatDialogueId} />
       ) : (
         <p role="alert">Некорректный идентификатор диалога</p>
       )}

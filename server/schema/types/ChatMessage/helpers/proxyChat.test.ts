@@ -81,7 +81,7 @@ it('публичная мутация собирает поток и полны�
       body: JSON.stringify({ message: 'Вопрос', stream: true }),
       headers: expect.objectContaining({
         authorization: 'Bearer original',
-        'dialog-token': 'guest-token',
+        'access-token': 'guest-token',
         origin: 'https://example.test',
         'x-chat-page-url': 'https://example.test/page',
         host: '127.0.0.1:3456',
@@ -119,7 +119,7 @@ it.each(['', '   ', 'invalid-token'])(
   async (token) => {
     const message = token.trim()
       ? 'Недействительный токен чата'
-      : 'Токен чата обязателен. Получите его через createChatToken'
+      : 'Токен доступа обязателен. Получите его через createAccessToken'
 
     const fetchMock = vi
       .fn()
@@ -128,7 +128,7 @@ it.each(['', '   ', 'invalid-token'])(
     vi.stubGlobal('fetch', fetchMock)
     const result = await execute(token)
     expect(fetchMock).toHaveBeenCalledOnce()
-    expect(fetchMock.mock.calls[0][1].headers['dialog-token']).toBe(token)
+    expect(fetchMock.mock.calls[0][1].headers['access-token']).toBe(token)
     expect(result.errors?.[0].message).toBe(message)
     expect(result.data).toBeNull()
   },
