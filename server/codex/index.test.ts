@@ -20,6 +20,9 @@ let connections = 0
 let maximumConnections = 0
 let openConnections = 0
 let sequence = 0
+let resumeError: 'missing' | 'other' | undefined
+const turnInputs: string[] = []
+const resumedThreads: string[] = []
 const methods: string[] = []
 const previous = { ...process.env }
 
@@ -35,6 +38,9 @@ beforeEach(async () => {
   maximumConnections = 0
   openConnections = 0
   methods.length = 0
+  resumeError = undefined
+  turnInputs.length = 0
+  resumedThreads.length = 0
   rpc = new WebSocketServer({ port: 0, host: '127.0.0.1' })
   await new Promise<void>((resolve) => rpc.once('listening', resolve))
   const address = rpc.address()
@@ -52,13 +58,31 @@ beforeEach(async () => {
       const request = JSON.parse(raw.toString()) as {
         id?: number
         method: string
-        params?: { threadId?: string }
+        params?: { threadId?: string; input?: { text: string }[] }
       }
 
       if (request.id === undefined) {
         return
       }
       methods.push(request.method)
+      if (request.method === 'thread/resume') {
+        resumedThreads.push(request.params?.threadId ?? '')
+        if (resumeError) {
+          socket.send(
+            JSON.stringify({
+              id: request.id,
+              error: {
+                code: -32600,
+                message:
+                  resumeError === 'missing'
+                    ? `no rollout found for thread id ${request.params?.threadId}`
+                    : 'Codex unavailable',
+              },
+            }),
+          )
+          return
+        }
+      }
       if (request.method === 'thread/start') {
         socket.send(
           JSON.stringify({
@@ -67,6 +91,9 @@ beforeEach(async () => {
           }),
         )
       } else if (request.method === 'turn/start') {
+        turnInputs.push(
+          request.params?.input?.map(({ text }) => text).join('') ?? '',
+        )
         const threadId = request.params?.threadId
         const turn = { id: `turn-${++sequence}`, status: 'completed' }
         socket.send(JSON.stringify({ id: request.id, result: { turn } }))
@@ -149,10 +176,14 @@ async function token(): Promise<string> {
   return createToken(null, storage.database)
 }
 
-function send(value: string): Promise<Response> {
+function send(value: string, pageUrl = ''): Promise<Response> {
   return fetch(base, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'access-token': value },
+    headers: {
+      'Content-Type': 'application/json',
+      'access-token': value,
+      'X-Chat-Page-Url': pageUrl,
+    },
     body: JSON.stringify({ message: 'Привет' }),
   })
 }
@@ -241,4 +272,48 @@ it('отклоняет неверный общий токен до записи 
   expect(await storage.listDialogues()).toEqual([])
   expect(await storage.listMessages()).toEqual([])
   expect(connections).toBe(0)
+})
+
+it('восстанавливает отсутствующий rollout из истории и сохраняет новый thread для следующего запроса', async () => {
+  const accessToken = await token()
+  await (await send(accessToken, 'https://example.test/product/cream')).text()
+  const chatDialogueId = await storage.resolveDialogue(accessToken)
+  if (!chatDialogueId) {
+    throw new Error('Диалог не найден')
+  }
+  const original = await storage
+    .database('CodexDialog')
+    .where({ chatDialogueId })
+    .first()
+  resumeError = 'missing'
+  const response = await send(accessToken)
+  const body = await response.text()
+  expect(body).toContain('Ответ')
+  expect(body).toContain('[DONE]')
+  expect(body).not.toContain('no rollout found')
+  const recovered = await storage
+    .database('CodexDialog')
+    .where({ chatDialogueId })
+    .first()
+  expect(recovered.threadId).not.toBe(original.threadId)
+  expect(turnInputs[1]).toContain('https://example.test/product/cream')
+  expect(turnInputs[1]).toContain('"role":"assistant","content":"Ответ"')
+  expect(turnInputs[1].match(/"role":"user"/g)).toHaveLength(1)
+  expect(
+    (await storage.read(chatDialogueId)).filter(({ role }) => role === 'user'),
+  ).toHaveLength(2)
+  resumeError = undefined
+  await (await send(accessToken)).text()
+  expect(resumedThreads).toEqual([original.threadId, recovered.threadId])
+  expect(methods.filter((method) => method === 'thread/start')).toHaveLength(2)
+  expect(methods.filter((method) => method === 'turn/start')).toHaveLength(3)
+})
+
+it('не создаёт новый thread при произвольной ошибке resume', async () => {
+  const accessToken = await token()
+  await (await send(accessToken)).text()
+  resumeError = 'other'
+  expect(await (await send(accessToken)).text()).toContain('Codex unavailable')
+  expect(methods.filter((method) => method === 'thread/start')).toHaveLength(1)
+  expect(methods.filter((method) => method === 'turn/start')).toHaveLength(1)
 })

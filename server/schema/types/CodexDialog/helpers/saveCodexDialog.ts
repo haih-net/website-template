@@ -7,10 +7,13 @@ export async function saveCodexDialog(
   chatDialogueId: string,
   threadId: string,
 ): Promise<void> {
-  await database<CodexDialogRecord>('CodexDialog').insert({
-    id: randomUUID(),
-    createdAt: new Date(),
-    chatDialogueId,
-    threadId,
-  })
+  await database<CodexDialogRecord>('CodexDialog')
+    .insert({
+      id: randomUUID(),
+      createdAt: new Date(),
+      chatDialogueId,
+      threadId,
+    })
+    .onConflict('chatDialogueId')
+    .merge(['threadId'])
 }
