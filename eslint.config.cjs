@@ -27,6 +27,7 @@ module.exports = [
       'playwright-report/**',
       'test-results/**',
       'build/**',
+      'codex/**',
       '.react-router/**',
       'storybook-static/**',
       'package-lock.json',
