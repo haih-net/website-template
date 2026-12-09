@@ -21,13 +21,9 @@ export const ChatMessageToggleButtonStyled = styled.button`
 `
 
 export const ChatMessageToolbarStyled = styled.div`
-  &,
-  > * {
-    display: flex;
-    align-items: center;
-  }
-
-  justify-content: space-between;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 `
 
 export const ChatMessageStyled = styled.article`

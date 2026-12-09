@@ -19,7 +19,7 @@ export const AdminChatDialoguePageView: React.FC = () => {
           <Link to="/admin-panel/chat/messages">← Сообщения чата</Link>
         </nav>
       </AdminChatDialoguePageViewHeaderStyled>
-      {chatDialogueId && /^[a-f0-9]{48}$/.test(chatDialogueId) ? (
+      {chatDialogueId ? (
         <Dialogue chatDialogueId={chatDialogueId} />
       ) : (
         <p role="alert">Некорректный идентификатор диалога</p>

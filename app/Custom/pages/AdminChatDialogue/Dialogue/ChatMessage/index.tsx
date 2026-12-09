@@ -6,7 +6,8 @@ import {
   ChatMessageToggleButtonStyled,
   ChatMessageToolbarStyled,
 } from './styles'
-import { ChatMessageRole } from './ChatMessageRole'
+import { ChatMessageUser } from './User'
+import { SeparatorStyled } from 'app/Custom/components/Separator/styles'
 
 type ChatMessageProps = {
   message: ChatMessageFragment
@@ -27,33 +28,31 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message }) => {
       }
     >
       <ChatMessageToolbarStyled>
-        <div>
-          <ChatMessageRole role={message.role} />
-          <span title={message.id ?? ''}>{message.createdAt}</span>
-          <span></span>
-        </div>
-        <div>
-          <ChatMessageToggleButtonStyled
-            type="button"
-            onClick={openedToggle}
-            aria-expanded={opened}
-            aria-label={opened ? 'Свернуть сообщение' : 'Развернуть сообщение'}
+        <ChatMessageUser message={message} />
+        <span title={message.id ?? ''}>{message.createdAt}</span>
+
+        <SeparatorStyled />
+
+        <ChatMessageToggleButtonStyled
+          type="button"
+          onClick={openedToggle}
+          aria-expanded={opened}
+          aria-label={opened ? 'Свернуть сообщение' : 'Развернуть сообщение'}
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
           >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </ChatMessageToggleButtonStyled>
-        </div>
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </ChatMessageToggleButtonStyled>
       </ChatMessageToolbarStyled>
 
       {message.role === 'user' && message.pageUrl && (
