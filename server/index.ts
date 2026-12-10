@@ -19,6 +19,7 @@ import { setupClientCertificate } from './middleware/clientCertificate'
 
 import { setupGraphqlMiddleware } from './middleware/graphql'
 import { imageResizerMiddleware } from './middleware/imageResizer'
+import { mountGraphiQL } from './middleware/graphiql'
 
 const db = getDatabase()
 
@@ -88,6 +89,8 @@ async function startServer() {
 
   // GraphQL middleware
   stopGraphql = await setupGraphqlMiddleware(app, httpServer)
+
+  await mountGraphiQL(app)
 
   const { createRequestHandler } = await import('@react-router/express')
 
