@@ -285,6 +285,7 @@ it('восстанавливает отсутствующий rollout из ис�
     .database('CodexDialog')
     .where({ chatDialogueId })
     .first()
+
   resumeError = 'missing'
   const response = await send(accessToken)
   const body = await response.text()
@@ -295,6 +296,7 @@ it('восстанавливает отсутствующий rollout из ис�
     .database('CodexDialog')
     .where({ chatDialogueId })
     .first()
+
   expect(recovered.threadId).not.toBe(original.threadId)
   expect(turnInputs[1]).toContain('https://example.test/product/cream')
   expect(turnInputs[1]).toContain('"role":"assistant","content":"Ответ"')
