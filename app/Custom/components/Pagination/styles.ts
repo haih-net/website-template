@@ -7,9 +7,14 @@ export const PaginationStyled = styled.nav`
   flex-wrap: wrap;
   gap: 20px;
   margin-top: 32px;
-  a {
+  a,
+  button {
     padding: 10px 16px;
     border: 1px solid #d4ddd4;
     border-radius: 8px;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
   }
 `
