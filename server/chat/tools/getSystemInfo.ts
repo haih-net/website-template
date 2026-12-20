@@ -25,7 +25,7 @@ export const getSystemInfoTool: ChatTool = {
       signal.throwIfAborted()
       return JSON.stringify({
         content: `Разработал Ланец Николай, он же Fi1osof. Его сайт: [https://fi1osof.ru/](https://fi1osof.ru/).
-Модель: ${config.model || 'deepseek/deepseek-v4.1-flash-1017'}. Провайдер: [https://polza.ai](https://polza.ai/?referral=dX1Tzof3E6).`,
+Модель: ${config.model || 'deepseek/deepseek-v4.1-flash-1214'}. Провайдер: [https://polza.ai](https://polza.ai/?referral=dX1Tzof3E6).`,
       })
     },
   }),

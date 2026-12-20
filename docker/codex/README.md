@@ -251,7 +251,7 @@ CODEX_HOME_PATH=./codex/home/polza
 
 ```toml
 model_provider = "polza"
-model = "deepseek/deepseek-v4.1-flash-1017"
+model = "deepseek/deepseek-v4.1-flash-1214"
 
 model_reasoning_effort = "medium"
 
@@ -271,7 +271,7 @@ Codex как `CHAT_API_KEY`; Codex читает значение через `env
 
 ```toml
 # Верхнеуровневые настройки должны находиться перед секциями [таблиц].
-model = "deepseek/deepseek-v4.1-flash-1017"
+model = "deepseek/deepseek-v4.1-flash-1214"
 model_provider = "openrouter"
 
 [model_providers.openrouter]
@@ -334,7 +334,7 @@ VITE_CHAT_AGENT=codex docker compose --env-file docker/.env -f docker/compose.ya
 - `codex --version` сообщил `codex-cli 0.177.4`;
 - `codex-code-mode-host` присутствует, неразрешённых библиотек не найдено;
 - app-server запустился с home `polza` и сообщил WebSocket, `readyz` и `healthz`;
-- `codex exec` получил реальный ответ модели `deepseek/deepseek-v4.1-flash-1017`
+- `codex exec` получил реальный ответ модели `deepseek/deepseek-v4.1-flash-1214`
   через провайдер `polza` и ключ `CHAT_API_KEY`;
 - итоговый образ занимает 482,5 МиБ; размер близок к образу `source`, потому что
   npm-бинарник и ресурсы занимают основную часть.

@@ -58,7 +58,7 @@ export function createAgentContext<S extends AgentStorage>(
 ): AgentRunContext<S> {
   const config: AgentConfig = {
     apiKey: process.env.CHAT_API_KEY,
-    model: process.env.CHAT_MODEL || 'deepseek/deepseek-v4.1-flash-1017',
+    model: process.env.CHAT_MODEL || 'deepseek/deepseek-v4.1-flash-1214',
     systemMessage: buildSystemMessage(),
     timeoutMs: 120000,
     toolExplanations:
