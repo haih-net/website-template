@@ -16,6 +16,10 @@ export async function signup(
   if (ctx.currentUser) {
     throw new Error('Вы уже вошли в учётную запись')
   }
+  // Пустая стратегия означает, что регистрация на сайте запрещена.
+  if (!process.env.NEXT_PUBLIC_SITE_SIGNUP_STRATEGY) {
+    throw new Error('Регистрация пользователей запрещена')
+  }
   const { referrerToken, ...profile } = data
   const referrerId = await checkReferrerToken(referrerToken, ctx.db)
   const result = await ctx.db.transaction(async (db) => {

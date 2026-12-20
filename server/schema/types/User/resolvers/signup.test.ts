@@ -54,7 +54,7 @@ it('requires a valid invitation when registration is restricted and records its 
     .insert({ id: 'owner' })
     .returning('*')
 
-  vi.stubEnv('NEXT_PUBLIC_SITE_SIGNUP_STRATEGY', '')
+  vi.stubEnv('NEXT_PUBLIC_SITE_SIGNUP_STRATEGY', 'INVITE')
   const ctx = { db, currentUser: null, req: {} as Request }
   await expect(signup(data, ctx)).rejects.toThrow('приглашения')
   const invitation = await graphql({
@@ -72,6 +72,16 @@ it('requires a valid invitation when registration is restricted and records its 
     await db('User').where('username', data.username).first(),
   ).toMatchObject({ referrerId: owner.id })
 })
+
+it('rejects any registration when the signup strategy is not configured', async () => {
+  vi.stubEnv('NEXT_PUBLIC_SITE_SIGNUP_STRATEGY', '')
+  const ctx = { db, currentUser: null, req: {} as Request }
+  await expect(signup(data, ctx)).rejects.toThrow(
+    'Регистрация пользователей запрещена',
+  )
+  expect(await db('User')).toHaveLength(0)
+})
+
 it('rejects invalid registration data without writing records', async () => {
   const ctx = { db, currentUser: null, req: {} as Request }
   await expect(signup({ ...data, password: 'weak' }, ctx)).rejects.toThrow(

@@ -10,6 +10,7 @@ import {
   HeaderStyled,
 } from './styles'
 import { SignOutButton } from '../../components/Auth/SignOutButton'
+import { SIGNIN_ENABLED } from 'app/Custom/interfaces'
 import { theme } from '../../theme'
 import { useAppContext } from 'app/Custom/components/AppContext'
 import { UserAvatar } from 'app/Custom/components/UserAvatar'
@@ -226,9 +227,11 @@ export const Header: React.FC = () => {
                 </div>
               </details>
             ) : (
-              <Link className="signin-link" to="/signin" onClick={closeMenu}>
-                <LogIn size={16} aria-hidden="true" /> Войти
-              </Link>
+              SIGNIN_ENABLED && (
+                <Link className="signin-link" to="/signin" onClick={closeMenu}>
+                  <LogIn size={16} aria-hidden="true" /> Войти
+                </Link>
+              )
             ))}
         </HeaderNavStyled>
         <HeaderActionsStyled>

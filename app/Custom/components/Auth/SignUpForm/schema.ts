@@ -1,8 +1,8 @@
 import * as yup from 'yup'
+import { SIGNUP_INVITATION_REQUIRED } from 'app/Custom/interfaces'
 import type { SignUpFormData } from './interfaces'
 
-export const invitationRequired: boolean =
-  import.meta.env.NEXT_PUBLIC_SITE_SIGNUP_STRATEGY !== 'ANY'
+export const invitationRequired: boolean = SIGNUP_INVITATION_REQUIRED
 
 export const signUpSchema: yup.ObjectSchema<SignUpFormData> = yup
   .object({

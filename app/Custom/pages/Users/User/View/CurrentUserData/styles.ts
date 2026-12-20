@@ -53,4 +53,8 @@ export const CurrentUserDataStyled = styled.section`
     font-size: 14px;
     margin: 0 0 20px;
   }
+
+  &:empty {
+    display: none;
+  }
 `

@@ -79,11 +79,17 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.NEXT_PUBLIC_SITE_SIGNUP_STRATEGY': JSON.stringify(
         env.NEXT_PUBLIC_SITE_SIGNUP_STRATEGY || '',
       ),
+      'import.meta.env.NEXT_PUBLIC_SITE_SIGNIN_ENABLED': JSON.stringify(
+        env.NEXT_PUBLIC_SITE_SIGNIN_ENABLED || '',
+      ),
       'process.env.NEXT_PUBLIC_CRYPTO_ENABLED': JSON.stringify(
         env.NEXT_PUBLIC_CRYPTO_ENABLED || 'false',
       ),
       'process.env.NEXT_PUBLIC_TELEGRAM_BOT_NAME': JSON.stringify(
         env.NEXT_PUBLIC_TELEGRAM_BOT_NAME || '',
+      ),
+      'process.env.PUBLIC_AUTH_PROVIDERS_METAMASK_ENABLED': JSON.stringify(
+        env.PUBLIC_AUTH_PROVIDERS_METAMASK_ENABLED || '',
       ),
     },
   }

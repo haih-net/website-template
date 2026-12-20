@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { useApolloClient } from '@apollo/client/react'
 import { useSigninByEmailTokenMutation } from 'app/gql/generated'
 import { AuthProviders } from 'app/Custom/components/Auth/AuthProviders'
+import { SIGNIN_ENABLED, SIGNUP_ENABLED } from 'app/Custom/interfaces'
 import { SignInForm } from 'app/Custom/components/Auth/SignInForm'
 import { useAuthedRedirect } from 'app/Custom/components/Auth/hooks/useAuthedRedirect'
 import { useAppContext } from 'app/Custom/components/AppContext'
@@ -53,6 +54,15 @@ export const SignInPage: React.FC = () => {
     })()
   }, [emailToken, signinByEmailToken, client])
 
+  if (!SIGNIN_ENABLED) {
+    return (
+      <SignInPageStyled>
+        <h1 tabIndex={-1}>Войти</h1>
+        <p role="alert">Извините, авторизация пользователей запрещена</p>
+      </SignInPageStyled>
+    )
+  }
+
   if (emailToken) {
     return (
       <SignInPageStyled>
@@ -79,12 +89,14 @@ export const SignInPage: React.FC = () => {
         referrerToken={params.get('referrerToken')}
         disabled={userLoading || Boolean(user)}
       />
-      <SignInRegistrationStyled>
-        <p>Нет аккаунта?</p>
-        <Link to={'/signup' + (params.size ? '?' + params : '')}>
-          Создать учётную запись
-        </Link>
-      </SignInRegistrationStyled>
+      {SIGNUP_ENABLED && (
+        <SignInRegistrationStyled>
+          <p>Нет аккаунта?</p>
+          <Link to={'/signup' + (params.size ? '?' + params : '')}>
+            Создать учётную запись
+          </Link>
+        </SignInRegistrationStyled>
+      )}
     </SignInPageStyled>
   )
 }

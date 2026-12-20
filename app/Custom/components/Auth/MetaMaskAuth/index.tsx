@@ -7,6 +7,7 @@ import {
 } from 'app/gql/generated'
 import { MetaMaskAuthStyled } from './styles'
 import { Button } from '../../Button'
+import { AUTH_PROVIDERS_METAMASK_ENABLED } from 'app/Custom/interfaces'
 
 declare global {
   interface Window {
@@ -153,7 +154,7 @@ export const MetaMaskAuth: React.FC<MetaMaskAuthProps> = ({
     referrerToken,
   ])
 
-  return (
+  return AUTH_PROVIDERS_METAMASK_ENABLED !== true ? null : (
     <MetaMaskAuthStyled aria-busy={loading}>
       <Button
         type="button"
