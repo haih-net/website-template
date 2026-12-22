@@ -21,6 +21,8 @@ const Wrapper: React.FC<React.PropsWithChildren> = ({ children }) => {
         isFeedbackOpen: false,
         openFeedback: () => undefined,
         closeFeedback: () => undefined,
+        chatDisplayVariant: null,
+        setChatDisplayVariant: () => undefined,
       }}
     >
       {children}

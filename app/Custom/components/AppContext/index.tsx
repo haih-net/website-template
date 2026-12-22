@@ -4,6 +4,9 @@ import { useCalls } from '../Calls/hooks/useCalls'
 import { CallsRuntime } from '../Calls/CallsRuntime'
 import type { MeQuery } from 'app/gql/generated'
 
+// Вариант отображения чата: null — плавающий виджет, 'sidebar' — панель рядом с контентом.
+export type ChatDisplayVariant = 'sidebar'
+
 export type AppContextValue = {
   user: MeQuery['me']
   userLoading: boolean
@@ -11,6 +14,8 @@ export type AppContextValue = {
   isFeedbackOpen: boolean
   openFeedback: () => void
   closeFeedback: () => void
+  chatDisplayVariant: ChatDisplayVariant | null
+  setChatDisplayVariant: (variant: ChatDisplayVariant | null) => void
 }
 
 export const Context = React.createContext<AppContextValue | null>(null)
@@ -29,6 +34,9 @@ export const AppContextProvider: React.FC<AppContextProviderProps> = ({
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false)
   const openFeedback = useCallback((): void => setIsFeedbackOpen(true), [])
   const closeFeedback = useCallback((): void => setIsFeedbackOpen(false), [])
+  const [chatDisplayVariant, setChatDisplayVariant] =
+    useState<ChatDisplayVariant | null>(null)
+
   const context = useMemo<AppContextValue>(() => {
     return {
       user,
@@ -37,8 +45,18 @@ export const AppContextProvider: React.FC<AppContextProviderProps> = ({
       isFeedbackOpen,
       openFeedback,
       closeFeedback,
+      chatDisplayVariant,
+      setChatDisplayVariant,
     }
-  }, [user, userLoading, calls, isFeedbackOpen, openFeedback, closeFeedback])
+  }, [
+    user,
+    userLoading,
+    calls,
+    isFeedbackOpen,
+    openFeedback,
+    closeFeedback,
+    chatDisplayVariant,
+  ])
 
   return (
     <Context.Provider value={context}>

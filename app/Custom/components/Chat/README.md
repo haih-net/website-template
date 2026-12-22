@@ -1,6 +1,6 @@
 # Chat
 
-The `/ai` page renders `ChatContent`; other pages show a floating widget. The shared `ChatProvider` preserves the dialogue during site navigation. Reloading clears the displayed conversation, but server context remains available for the next message with the same token.
+The `/ai` page renders `ChatContent`; other pages show a floating widget or, after clicking the sidebar button in the chat header, `ChatContent` in a resizable right column of the layout (`AppContext.chatDisplayVariant`). The shared `ChatProvider` preserves the dialogue during site navigation. Reloading clears the displayed conversation, but server context remains available for the next message with the same token.
 
 Перед действием браузер получает общий токен сайта через `createAccessToken` (`POST /api`) и сохраняет его в `localStorage` под ключом `ACCESS_TOKEN`. Обычный чат, Codex и обратная связь используют один токен. `POST /api/chat` и `POST /api/codex` принимают его в заголовке `access-token`, а пользовательский JWT — отдельно в `Authorization: Bearer ...`. `X-Chat-Page-Url` передаёт текущую страницу.
 

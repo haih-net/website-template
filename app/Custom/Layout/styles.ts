@@ -75,3 +75,66 @@ export const CustomLayoutStyled = styled.div`
     top: 12px;
   }
 `
+
+// Обычный режим — обёртка прозрачна для потока, сайбар-режим — две колонки на высоту окна.
+export const ChatDisplayStyled = styled.div`
+  display: contents;
+
+  &[data-variant='sidebar'] {
+    display: flex;
+    height: 100dvh;
+    overflow: hidden;
+
+    &[data-resizing='true'] {
+      user-select: none;
+    }
+  }
+`
+
+export const ChatMainColumnStyled = styled.div`
+  display: contents;
+
+  &[data-variant='sidebar'] {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    overflow: auto;
+  }
+`
+
+export const ChatSidebarColumnStyled = styled.div`
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  height: 100%;
+  overflow: hidden;
+  background: ${theme.backgrounds.paper};
+`
+
+export const ChatSidebarResizerStyled = styled.div`
+  position: relative;
+  flex: 0 0 auto;
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    transform: translateX(-50%);
+    background: ${theme.colors.border};
+    transition: background 0.15s;
+  }
+
+  &:hover::after,
+  &[data-dragging='true']::after {
+    width: 2px;
+    background: ${theme.colors.primary};
+  }
+`

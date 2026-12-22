@@ -485,3 +485,49 @@ export const ChatButton = styled.button`
     display: block;
   }
 `
+
+export const SidebarToggleButton = styled.button`
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border: none;
+  background: none;
+  color: #6b7280;
+  cursor: pointer;
+  transition: color 0.2s;
+
+  &:hover {
+    color: #1f2937;
+  }
+
+  svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
+
+  /* В мобильном режиме виджет занимает весь экран — сайдбар там не нужен. */
+  &[data-placement='header'] {
+    display: none;
+
+    @media (min-width: ${CHAT_FLOATING_BREAKPOINT}px) {
+      display: flex;
+    }
+  }
+
+  &[data-placement='sidebar'] {
+    display: flex;
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
+    padding: 8px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12);
+  }
+
+  &[data-active='true'] {
+    color: ${theme.colors.primary};
+  }
+`

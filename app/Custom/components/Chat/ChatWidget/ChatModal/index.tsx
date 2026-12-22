@@ -16,6 +16,7 @@ import {
   ResizeHandle,
 } from '../styles'
 import { CHAT_FLOATING_MEDIA_QUERY } from '../interfaces'
+import { ChatSidebarToggle } from '../ChatSidebarToggle'
 // import { useStopPropagationScroll } from 'src/hooks/useStopPropagationScroll'
 
 const MIN_WIDTH = 300
@@ -159,6 +160,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
       >
         <ChatTitle>ИИ-помощник</ChatTitle>
         <HeaderButtons>
+          <ChatSidebarToggle />
           <ExpandButton aria-label="Изменить размер чата" onClick={onExpand}>
             {isExpanded ? (
               <svg
