@@ -13,7 +13,7 @@
 - Многостадийная сборка (`Dockerfile`): `dependencies` → `development` → `build` → `production`.
 - `build` выполняет `npm run generate:types && npm run types && npm run build`.
 - `production` ставит только production-зависимости, копирует `build`, `scripts/create-admin.mjs` и файлы `server/database`, устанавливает Codex.
-- Публичные флаги (`VITE_CLIENT_CERT_LOGIN`, `VITE_CHAT_AGENT`, `VITE_CONTACT_CONFIRMATION_ENABLED`) передаются как `build args` — их изменение требует пересборки.
+- Публичные флаги (`VITE_CLIENT_CERT_LOGIN`, `VITE_CHAT_AGENT`, `VITE_CONTACT_CONFIRMATION_ENABLED`, `NEXT_PUBLIC_SITE_SIGNUP_STRATEGY`, `NEXT_PUBLIC_SITE_SIGNIN_ENABLED`, `NEXT_PUBLIC_CRYPTO_ENABLED`, `NEXT_PUBLIC_TELEGRAM_BOT_NAME`, `PUBLIC_AUTH_PROVIDERS_METAMASK_ENABLED`) передаются как `build args` и вшиваются в клиентский бандл через `define` в `vite.config.ts` — их изменение требует пересборки образа (`--build`); `env_file` на уже собранный клиент не влияет. `NEXT_PUBLIC_SITE_SIGNUP_STRATEGY` дополнительно читается сервером в рантайме.
 
 ## Права и тома
 
