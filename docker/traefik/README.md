@@ -8,7 +8,7 @@ From `docker/`, start the three website services:
 docker compose -f compose.yaml -f compose.dev.yaml up -d --build app varnish traefik
 ```
 
-Prepare the local certificate first using the [root README](../../README.md#local-tls-certificates).
+Prepare the local certificate first using the [operations guide](../../wiki/operations/traefik.md).
 
 | Endpoint        | Default URL                 | Host port variable       |
 | --------------- | --------------------------- | ------------------------ |
@@ -27,7 +27,7 @@ Traefik routes `/__vite_hmr` directly to the app, bypassing Varnish. Vite attach
 - HTTPS page: `wss://haih.localhost:8443/__vite_hmr`.
 - Direct app page: `ws://127.0.0.1:3001/__vite_hmr`.
 
-No separate HMR port is published. TLS terminates at Traefik; its connection to the app is plain HTTP/WebSocket. Certificate files are `certs/localhost.crt` and `certs/localhost.key`; self-signed certificates require browser acceptance or local trust. See the [verification record](../../README.md#development-ports-and-hot-reload) for the Chromium HTTPS HMR check.
+No separate HMR port is published. TLS terminates at Traefik; its connection to the app is plain HTTP/WebSocket. Certificate files are `certs/localhost.crt` and `certs/localhost.key`; self-signed certificates require browser acceptance or local trust. See the [request flow](../../wiki/architecture/request-flow.md) for development ports and HMR details.
 
 ## Configuration files
 
