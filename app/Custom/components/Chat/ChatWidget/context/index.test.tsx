@@ -15,7 +15,9 @@ vi.mock('app/components/Statistics', () => ({
   recordStatistics: vi.fn(),
 }))
 vi.mock('app/Custom/hooks/useSnackbar', () => ({ useSnackbar: () => null }))
-vi.mock('react-router', () => ({ useLocation: () => ({ pathname: '/ai' }) }))
+const location = vi.hoisted(() => ({ pathname: '/ai' }))
+const viewport = vi.hoisted(() => ({ floating: true }))
+vi.mock('react-router', () => ({ useLocation: () => location }))
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <ChatProvider>{children}</ChatProvider>
 )
@@ -23,6 +25,18 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
+  location.pathname = '/ai'
+  viewport.floating = true
+  window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+    matches: viewport.floating,
+    media: query,
+    onchange: null,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  })) as unknown as typeof window.matchMedia
 })
 
 it.each(['callback', 'throw', 'partial', 'abort', 'success'])(
@@ -213,3 +227,34 @@ it.each([true, false])(
     expect(result.current.isLoading).toBe(false)
   },
 )
+
+it('десктоп: смена урла не закрывает плавающий виджет', () => {
+  const { result, rerender } = renderHook(useChatContext, { wrapper })
+  act(() => result.current.setIsOpen(true))
+  location.pathname = '/other'
+  rerender()
+  expect(result.current.isOpen).toBe(true)
+  expect(result.current.isExpanded).toBe(false)
+})
+
+it('десктоп: смена урла сворачивает развёрнутый виджет, но не закрывает', () => {
+  const { result, rerender } = renderHook(useChatContext, { wrapper })
+  act(() => {
+    result.current.setIsOpen(true)
+    result.current.setIsExpanded(true)
+  })
+  location.pathname = '/other'
+  rerender()
+  expect(result.current.isOpen).toBe(true)
+  expect(result.current.isExpanded).toBe(false)
+})
+
+it('мобилка: смена урла закрывает виджет', () => {
+  viewport.floating = false
+  const { result, rerender } = renderHook(useChatContext, { wrapper })
+  act(() => result.current.setIsOpen(true))
+  location.pathname = '/other'
+  rerender()
+  expect(result.current.isOpen).toBe(false)
+  expect(result.current.isExpanded).toBe(false)
+})

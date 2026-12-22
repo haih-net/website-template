@@ -3,6 +3,7 @@ import { useSnackbar } from 'app/Custom/hooks/useSnackbar'
 import { ChatWidgetContainer, ChatButton } from './styles'
 import { useChatContext } from './context'
 import { useDraggable } from 'app/Custom/hooks/useDraggable'
+import type { Rect } from 'app/Custom/hooks/useRectTransform'
 
 type ChatComponents = {
   ChatContent: typeof import('./ChatContent').ChatContent
@@ -27,6 +28,9 @@ export const ChatWidget: React.FC = () => {
 
   const [mounted, setMounted] = useState(false)
   const [components, setComponents] = useState<ChatComponents | null>(null)
+  // Размер и положение виджета живут здесь: модалка размаунтивается при закрытии,
+  // а геометрия должна сохраняться до следующего открытия.
+  const [windowRect, setWindowRect] = useState<Rect | null>(null)
 
   useEffect(() => {
     setMounted(true)
@@ -76,6 +80,8 @@ export const ChatWidget: React.FC = () => {
         <components.ChatModal
           anchorRef={buttonRef}
           isExpanded={chat.isExpanded}
+          rect={windowRect}
+          onRectChange={setWindowRect}
           onClose={chat.handleClose}
           onExpand={chat.handleExpand}
         >

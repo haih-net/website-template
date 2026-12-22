@@ -1,6 +1,11 @@
-import React, { useCallback, useLayoutEffect, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useDraggable } from 'app/Custom/hooks/useDraggable'
+import { useMediaQuery } from 'app/Custom/hooks/useMediaQuery'
+import {
+  clampRectToViewport,
+  useRectTransform,
+} from 'app/Custom/hooks/useRectTransform'
+import type { Rect, ResizeCorner } from 'app/Custom/hooks/useRectTransform'
 import {
   ChatWindow,
   ChatHeader,
@@ -8,13 +13,22 @@ import {
   HeaderButtons,
   ExpandButton,
   CloseButton,
+  ResizeHandle,
 } from '../styles'
+import { CHAT_FLOATING_MEDIA_QUERY } from '../interfaces'
 // import { useStopPropagationScroll } from 'src/hooks/useStopPropagationScroll'
+
+const MIN_WIDTH = 300
+const MIN_HEIGHT = 320
+const CORNERS: ResizeCorner[] = ['nw', 'ne', 'sw', 'se']
 
 export type ChatModalProps = {
   anchorRef?: React.RefObject<HTMLButtonElement | null>
   children: React.ReactNode
   isExpanded: boolean
+  /** Размер и положение виджета. Хранятся у родителя, чтобы переживать закрытие. */
+  rect: Rect | null
+  onRectChange: (rect: Rect) => void
   onClose: () => void
   onExpand: () => void
 }
@@ -23,39 +37,23 @@ export const ChatModal: React.FC<ChatModalProps> = ({
   children,
   anchorRef,
   isExpanded,
+  rect,
+  onRectChange,
   onClose,
   onExpand,
 }) => {
-  const [isFloating, setIsFloating] = useState(false)
-  const draggable = useDraggable<HTMLDivElement>({
-    enabled: isFloating && !isExpanded,
-  })
-
+  const isFloating = useMediaQuery(CHAT_FLOATING_MEDIA_QUERY)
   const [windowElement, setWindowElement] = useState<HTMLDivElement | null>(
     null,
   )
 
-  const [position, setPosition] = useState<{
-    left: number
-    top: number
-  } | null>(null)
-
-  const draggableRef = draggable.ref
-  const setWindowRef = useCallback(
-    (element: HTMLDivElement | null): void => {
-      setWindowElement(element)
-      draggableRef(element)
-    },
-    [draggableRef],
-  )
-
-  useLayoutEffect(() => {
-    const media = window.matchMedia('(min-width: 480px)')
-    const updateFloating = (): void => setIsFloating(media.matches)
-    updateFloating()
-    media.addEventListener('change', updateFloating)
-    return () => media.removeEventListener('change', updateFloating)
-  }, [])
+  const transform = useRectTransform({
+    enabled: isFloating && !isExpanded,
+    element: windowElement,
+    minWidth: MIN_WIDTH,
+    minHeight: MIN_HEIGHT,
+    onChange: onRectChange,
+  })
 
   useLayoutEffect(() => {
     if (
@@ -63,7 +61,7 @@ export const ChatModal: React.FC<ChatModalProps> = ({
       isExpanded ||
       !windowElement ||
       !anchorRef?.current ||
-      position
+      rect
     ) {
       return
     }
@@ -74,22 +72,64 @@ export const ChatModal: React.FC<ChatModalProps> = ({
     const above = anchor.top - height - gap
     const below = anchor.bottom + gap
     const top = above >= 0 ? above : below
-    setPosition({
-      left: Math.max(
-        0,
-        Math.min(anchor.right - width, window.innerWidth - width),
+    onRectChange(
+      clampRectToViewport(
+        {
+          left: anchor.right - width,
+          top,
+          width,
+          height,
+        },
+        MIN_WIDTH,
+        MIN_HEIGHT,
       ),
-      top: Math.max(0, Math.min(top, window.innerHeight - height)),
-    })
-  }, [anchorRef, isExpanded, isFloating, position, windowElement])
+    )
+  }, [anchorRef, isExpanded, isFloating, onRectChange, rect, windowElement])
+
+  // Окно браузера может уменьшиться — не даём виджету уехать за видимую область.
+  useEffect(() => {
+    const handleResize = (): void => {
+      if (!rect) {
+        return
+      }
+
+      const next = clampRectToViewport(rect, MIN_WIDTH, MIN_HEIGHT)
+
+      if (
+        next.left !== rect.left ||
+        next.top !== rect.top ||
+        next.width !== rect.width ||
+        next.height !== rect.height
+      ) {
+        onRectChange(next)
+      }
+    }
+
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [onRectChange, rect])
 
   const windowStyle: React.CSSProperties | undefined =
     isFloating && !isExpanded
       ? {
-          ...(position ? { ...position, right: 'auto', bottom: 'auto' } : {}),
-          ...draggable.style,
+          ...(rect
+            ? {
+                left: rect.left,
+                top: rect.top,
+                width: rect.width,
+                height: rect.height,
+                right: 'auto',
+                bottom: 'auto',
+                maxWidth: 'none',
+                maxHeight: 'none',
+              }
+            : {}),
         }
       : undefined
+
+  const setWindowRef = useCallback((element: HTMLDivElement | null): void => {
+    setWindowElement(element)
+  }, [])
 
   const stopPropagation = useCallback((e: React.SyntheticEvent) => {
     e.stopPropagation()
@@ -103,6 +143,8 @@ export const ChatModal: React.FC<ChatModalProps> = ({
       style={windowStyle}
       data-testid="chat-window"
       data-expanded={isExpanded}
+      data-resizing={transform.isResizing}
+      data-resize-corner={transform.corner ?? undefined}
       onClick={stopPropagation}
       onMouseDown={stopPropagation}
       onTouchStart={stopPropagation}
@@ -110,10 +152,10 @@ export const ChatModal: React.FC<ChatModalProps> = ({
       // ref={containerRef}
     >
       <ChatHeader
-        {...draggable.handleProps}
+        {...transform.dragHandleProps}
         data-testid="chat-header"
         data-draggable={isFloating && !isExpanded}
-        data-dragging={draggable.isDragging}
+        data-dragging={transform.isDragging}
       >
         <ChatTitle>ИИ-помощник</ChatTitle>
         <HeaderButtons>
@@ -152,6 +194,18 @@ export const ChatModal: React.FC<ChatModalProps> = ({
       </ChatHeader>
 
       {children}
+
+      {isFloating &&
+        !isExpanded &&
+        CORNERS.map((corner) => (
+          <ResizeHandle
+            key={corner}
+            data-corner={corner}
+            data-testid={`chat-resize-${corner}`}
+            aria-hidden="true"
+            {...transform.getHandleProps(corner)}
+          />
+        ))}
     </ChatWindow>
   )
 

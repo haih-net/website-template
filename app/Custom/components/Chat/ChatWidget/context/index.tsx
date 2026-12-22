@@ -8,7 +8,12 @@ import React, {
   useRef,
   useEffect,
 } from 'react'
-import { ChatMessage, CHAT_SESSION_STORAGE_KEY } from '../interfaces'
+import {
+  ChatMessage,
+  CHAT_FLOATING_MEDIA_QUERY,
+  CHAT_SESSION_STORAGE_KEY,
+} from '../interfaces'
+import { useMediaQuery } from 'app/Custom/hooks/useMediaQuery'
 import { useSnackbar } from 'app/Custom/hooks/useSnackbar'
 import type { CodexStreamEvent } from '../../lib/codexEvents'
 import { sendMessageStream } from '../../lib/streamClient'
@@ -225,7 +230,6 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
       const controller = new AbortController()
       abortControllerRef.current = controller
       startTypingTimer()
-      setIsExpanded(true)
 
       try {
         sessionId = getSessionId()
@@ -309,10 +313,33 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
   )
 
   const location = useLocation()
+  const isFloating = useMediaQuery(CHAT_FLOATING_MEDIA_QUERY)
+  const handledPathRef = useRef(location.pathname)
 
+  // Смена страницы. На мобилке виджет занимает весь экран, поэтому его нужно
+  // закрыть — иначе пользователь не увидит новый контент. На десктопе плавающий
+  // виджет остаётся на месте, а развёрнутый во весь экран просто сворачивается
+  // до своих обычных размеров и не закрывается.
   useEffect(() => {
-    setIsOpen(false)
-  }, [location.pathname])
+    if (handledPathRef.current === location.pathname) {
+      return
+    }
+
+    handledPathRef.current = location.pathname
+
+    if (!isOpen) {
+      return
+    }
+
+    if (!isFloating) {
+      handleClose()
+      return
+    }
+
+    if (isExpanded) {
+      setIsExpanded(false)
+    }
+  }, [handleClose, isExpanded, isFloating, isOpen, location.pathname])
   useEffect(
     () => () => {
       abortControllerRef.current?.abort()

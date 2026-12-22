@@ -1,5 +1,6 @@
 import { styled } from '@linaria/react'
 import { theme } from '../../../theme'
+import { CHAT_FLOATING_BREAKPOINT } from './interfaces'
 
 export const ChatWidgetContainer = styled.div`
   position: fixed;
@@ -54,6 +55,10 @@ export const ChatWindow = styled.div`
   flex-direction: column;
   overflow: hidden;
   animation: chatFadeIn 0.2s ease-out;
+
+  &[data-resizing='true'] {
+    user-select: none;
+  }
   @keyframes chatFadeIn {
     from {
       opacity: 0;
@@ -65,7 +70,7 @@ export const ChatWindow = styled.div`
     }
   }
 
-  @media (min-width: 480px) {
+  @media (min-width: ${CHAT_FLOATING_BREAKPOINT}px) {
     top: auto;
     left: auto;
     bottom: 20px;
@@ -87,9 +92,43 @@ export const ChatWindow = styled.div`
   }
 `
 
+export const ResizeHandle = styled.div`
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  z-index: 2;
+  touch-action: none;
+
+  &[data-corner='nw'] {
+    top: 0;
+    left: 0;
+    cursor: nwse-resize;
+  }
+
+  &[data-corner='ne'] {
+    top: 0;
+    right: 0;
+    cursor: nesw-resize;
+  }
+
+  &[data-corner='sw'] {
+    bottom: 0;
+    left: 0;
+    cursor: nesw-resize;
+  }
+
+  &[data-corner='se'] {
+    bottom: 0;
+    right: 0;
+    cursor: nwse-resize;
+  }
+`
+
 export const ChatHeader = styled.div`
   &[data-draggable='true'] {
     cursor: grab;
+    touch-action: none;
+    user-select: none;
   }
 
   &[data-dragging='true'] {
@@ -141,7 +180,7 @@ export const HeaderButton = styled.button`
 export const ExpandButton = styled(HeaderButton)`
   display: none;
 
-  @media (min-width: 560px) {
+  @media (min-width: ${theme.breakpoints.xs}px) {
     display: flex;
   }
 `
@@ -355,7 +394,7 @@ export const ChatButton = styled.button`
   font: 700 16px/1.25 ${theme.font};
   white-space: nowrap;
 
-  @media (min-width: 560px) {
+  @media (min-width: ${theme.breakpoints.xs}px) {
     min-height: 60px;
     padding: 16px 26px;
     font-size: 18px;
