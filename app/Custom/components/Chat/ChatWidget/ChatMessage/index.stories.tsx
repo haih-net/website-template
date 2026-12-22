@@ -34,3 +34,16 @@ looked up one of the more obscure Latin words, consectetur, from a Lorem Ipsum p
 and going through the cites of the word in classical literature, discovered the undoubtable source.`,
   },
 }
+
+export const ErrorMessage: Story = {
+  args: {
+    text: 'Insufficient credits',
+    error: {
+      message: 'Insufficient credits',
+      side: 'server',
+      stage: 'provider_request',
+      status: 502,
+      answerId: 'b0c3f4c6-1f4e-4f2c-9a54-5b1a2f0f0001',
+    },
+  },
+}

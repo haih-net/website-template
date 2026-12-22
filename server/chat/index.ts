@@ -7,7 +7,7 @@ import { createChatMessages } from './messages'
 import { parsePageUrl } from './pageContext'
 import { ChatAgent } from './agent/ChatAgent'
 import { createAgentContext } from './agent/context'
-import { createChatResponse } from './http/response'
+import { CLIENT_DISCONNECT, createChatResponse } from './http/response'
 
 type setupChatProps = {
   app: Express
@@ -48,7 +48,7 @@ export const setupChat = ({
 
       const controller = new AbortController()
       const disconnect = (): void =>
-        controller.abort(new Error('Клиент закрыл соединение'))
+        controller.abort(new Error(CLIENT_DISCONNECT))
 
       res.on('close', disconnect)
       const delivery = createChatResponse(res, stream, controller.signal)
@@ -90,7 +90,7 @@ export const setupChat = ({
           throw error
         }
       } catch (error) {
-        delivery.fail(error)
+        delivery.fail(error, { chatDialogueId, endpoint: 'chat' })
       } finally {
         res.off('close', disconnect)
         controller.abort()

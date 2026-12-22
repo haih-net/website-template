@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { setupCodexChat } from './index'
+import { errorReporter } from '../errorLogging'
 
 let storage: ChatStorage
 let appServer: Server
@@ -312,10 +313,19 @@ it('восстанавливает отсутствующий rollout из ис�
 })
 
 it('не создаёт новый thread при произвольной ошибке resume', async () => {
+  const log = vi
+    .spyOn(errorReporter, 'error')
+    .mockImplementation(() => undefined)
+
   const accessToken = await token()
   await (await send(accessToken)).text()
   resumeError = 'other'
   expect(await (await send(accessToken)).text()).toContain('Codex unavailable')
+  expect(log).toHaveBeenCalledWith(
+    '[chat.request.failed]',
+    expect.objectContaining({ status: 502, endpoint: 'codex' }),
+    expect.any(Error),
+  )
   expect(methods.filter((method) => method === 'thread/start')).toHaveLength(1)
   expect(methods.filter((method) => method === 'turn/start')).toHaveLength(1)
 })

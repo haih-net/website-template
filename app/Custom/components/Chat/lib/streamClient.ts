@@ -4,7 +4,12 @@ import {
   InvalidAccessTokenError,
 } from '../../AccessToken/helpers/withAccessToken'
 import type { CodexStreamEvent } from './codexEvents'
-import { chatErrorMessage, readChatError } from './errors'
+import {
+  ChatRequestError,
+  chatErrorMessage,
+  chatErrorSideForStatus,
+  readChatErrorPayload,
+} from './errors'
 import { readCompletionStream } from './completionStream'
 
 export type StreamCallbacks = {
@@ -12,6 +17,61 @@ export type StreamCallbacks = {
   onChunk: (text: string) => void
   onDone: () => void
   onError: (error: Error) => void
+}
+
+const isAbort = (error: unknown): boolean =>
+  error instanceof Error && error.name === 'AbortError'
+
+// Сетевая ошибка браузера (обрыв, DNS, CORS) приходит как TypeError,
+// иногда внутри причины вышестоящей ошибки.
+const networkFailure = (error: unknown): string | undefined => {
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current; depth += 1) {
+    if (current instanceof Error && current.name === 'TypeError') {
+      return current.message
+    }
+    current = current instanceof Error ? current.cause : undefined
+  }
+  return undefined
+}
+
+const describeFailure = (error: unknown): ChatRequestError => {
+  if (error instanceof ChatRequestError) {
+    return error
+  }
+  if (error instanceof InvalidAccessTokenError) {
+    return new ChatRequestError(
+      {
+        message: error.message,
+        side: 'client',
+        code: 'INVALID_ACCESS_TOKEN',
+      },
+      { cause: error },
+    )
+  }
+  const network = networkFailure(error)
+  if (network) {
+    return new ChatRequestError(
+      {
+        message: 'Не удалось соединиться с сервером',
+        side: 'transport',
+        detail: network,
+      },
+      { cause: error },
+    )
+  }
+  const message = error instanceof Error ? error.message : String(error)
+  return new ChatRequestError(
+    {
+      message: message.trim() || 'Не удалось получить ответ',
+      side: 'server',
+      detail:
+        error instanceof Error && error.name !== 'Error'
+          ? error.name
+          : undefined,
+    },
+    { cause: error },
+  )
 }
 
 // Старый транспорт n8n использовал следующее правило:
@@ -56,8 +116,8 @@ export async function sendMessageStream(
             'code' in error &&
             error.code === 'INVALID_ACCESS_TOKEN'
           ) {
-            const message = await readChatError(response)
-            throw new InvalidAccessTokenError(message)
+            const payload = await readChatErrorPayload(response)
+            throw new InvalidAccessTokenError(payload.message)
           }
         }
         return response
@@ -66,11 +126,24 @@ export async function sendMessageStream(
     )
 
     if (!response.ok) {
-      throw new Error(await readChatError(response))
+      const payload = await readChatErrorPayload(response)
+      throw new ChatRequestError({
+        message: payload.message,
+        side: chatErrorSideForStatus(response.status),
+        status: response.status,
+        code: payload.code,
+        stage: payload.stage,
+        answerId: payload.answerId,
+      })
     }
     if (!stream) {
       if (!response.headers.get('content-type')?.includes('application/json')) {
-        throw new Error('Сервер не вернул JSON-ответ')
+        throw new ChatRequestError({
+          message: 'Сервер не вернул JSON-ответ',
+          side: 'server',
+          status: response.status,
+          detail: response.headers.get('content-type') ?? undefined,
+        })
       }
       const result: unknown = await response.json()
       if (
@@ -81,7 +154,14 @@ export async function sendMessageStream(
         !('content' in result) ||
         typeof result.content !== 'string'
       ) {
-        throw new Error(chatErrorMessage(result, 'Некорректный ответ сервера'))
+        throw new ChatRequestError(
+          {
+            message: chatErrorMessage(result, 'Некорректный ответ сервера'),
+            side: 'server',
+            status: response.status,
+          },
+          { cause: result },
+        )
       }
       callbacks.onChunk(result.content)
       callbacks.onDone()
@@ -91,7 +171,12 @@ export async function sendMessageStream(
       !response.body ||
       !response.headers.get('content-type')?.includes('text/event-stream')
     ) {
-      throw new Error('Сервер не вернул потоковый ответ')
+      throw new ChatRequestError({
+        message: 'Сервер не вернул потоковый ответ',
+        side: 'server',
+        status: response.status,
+        detail: response.headers.get('content-type') ?? undefined,
+      })
     }
     for await (const text of readCompletionStream(
       response.body,
@@ -104,7 +189,11 @@ export async function sendMessageStream(
     }
     callbacks.onDone()
   } catch (error) {
-    callbacks.onError(error instanceof Error ? error : new Error(String(error)))
+    if (isAbort(error)) {
+      callbacks.onError(error as Error)
+      return
+    }
+    callbacks.onError(describeFailure(error))
   }
 }
 

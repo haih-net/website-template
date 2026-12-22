@@ -20,6 +20,12 @@ vi.mock('node:timers/promises', async (importOriginal) => ({
   setTimeout: vi.fn().mockResolvedValue(undefined),
 }))
 
+// Серверные сбои всегда пишутся в консоль сервера, поэтому тесты,
+// которые вызывают их намеренно, отключают этот вывод.
+const silentServerErrors = (): void => {
+  vi.spyOn(errorReporter, 'error').mockImplementation(() => undefined)
+}
+
 const servers: Server[] = []
 const databases: Knex[] = []
 let storage: ChatStorage
@@ -143,6 +149,7 @@ it('передаёт историю и настройки, доставляет 
   )
 })
 it('отклоняет клиентскую системную инструкцию и отсутствие настройки', async () => {
+  silentServerErrors()
   const base = await configure()
   const post = (role: string) =>
     fetch(`${base}/api/chat`, {
@@ -245,17 +252,23 @@ it('выдаёт токен и отклоняет отсутствующую и�
     })
 
     expect(response.status).toBe(401)
-    expect(await response.json()).toEqual({
+    expect(await response.json()).toMatchObject({
       code: 'INVALID_ACCESS_TOKEN',
       error: dialogToken.includes(data.token.slice(0, -1))
         ? 'Недействительный токен доступа'
         : 'Не был получен токен',
+      stage: 'verify_token',
+      success: false,
     })
   }
 })
 
 it('does not label dialogue storage failures as invalid tokens', async () => {
   const base = await configure()
+  const log = vi
+    .spyOn(errorReporter, 'error')
+    .mockImplementation(() => undefined)
+
   vi.spyOn(storage, 'resolveDialogue').mockRejectedValueOnce(
     new Error('Storage unavailable'),
   )
@@ -266,7 +279,16 @@ it('does not label dialogue storage failures as invalid tokens', async () => {
   })
 
   expect(response.status).toBe(503)
-  expect(await response.json()).toEqual({ error: 'Storage unavailable' })
+  expect(await response.json()).toMatchObject({ error: 'Storage unavailable' })
+  expect(log).toHaveBeenCalledWith(
+    '[chat.request.failed]',
+    expect.objectContaining({
+      status: 503,
+      stage: 'verify_token',
+      endpoint: 'chat',
+    }),
+    expect.any(Error),
+  )
   expect(await storage.read(await requireDialogue(storage, token))).toEqual([])
 })
 
@@ -329,6 +351,7 @@ it.each([true, false])(
 )
 
 it('сохраняет входящее сообщение и индекс при ошибке провайдера', async () => {
+  silentServerErrors()
   const provider = express()
   provider.post('/chat/completions', (_req, res) => res.status(500).end())
   vi.stubEnv('CHAT_API_BASE_URL', await listen(provider))
@@ -374,16 +397,10 @@ it.each(['development', 'production'])(
     vi.stubEnv('CHAT_API_BASE_URL', await listen(provider))
     vi.stubEnv('NODE_ENV', mode)
     const base = await configure()
-    const log = vi.spyOn(errorReporter, 'error')
-    if (mode === 'development') {
-      log
-        .mockImplementationOnce(() => undefined)
-        .mockImplementationOnce(() => undefined)
-        .mockImplementationOnce(() => undefined)
-        .mockImplementationOnce(() => undefined)
-        .mockImplementationOnce(() => undefined)
-        .mockImplementationOnce(() => undefined)
-    }
+    const log = vi
+      .spyOn(errorReporter, 'error')
+      .mockImplementation(() => undefined)
+
     try {
       const response = await fetch(`${base}/api/chat`, {
         method: 'POST',
@@ -407,8 +424,17 @@ it.each(['development', 'production'])(
         providerRequestId: 'provider-request-test',
         responseBody: '{"error":{"message":"Insufficient credits"}}',
       })
+      expect(log).toHaveBeenCalledWith(
+        '[chat.request.failed]',
+        expect.objectContaining({
+          status: 502,
+          stage: 'provider_request',
+          chatDialogueId: await requireDialogue(storage, token),
+          answerId: expect.any(String),
+        }),
+        expect.any(Error),
+      )
       if (mode === 'development') {
-        expect(log).toHaveBeenCalledTimes(6)
         expect(log).toHaveBeenCalledWith(
           '[chat.provider_response]',
           expect.objectContaining({
@@ -431,7 +457,8 @@ it.each(['development', 'production'])(
         )
         expect(JSON.stringify(log.mock.calls)).not.toContain('test-secret')
       } else {
-        expect(log).not.toHaveBeenCalled()
+        // В production остаётся только запись о сбое запроса.
+        expect(log).toHaveBeenCalledTimes(1)
       }
     } finally {
       log.mockRestore()
@@ -446,7 +473,7 @@ it('пишет исходную ошибку хранилища со стеко�
   const read = vi.spyOn(storage, 'appendUserMessage').mockRejectedValue(failure)
   const log = vi
     .spyOn(errorReporter, 'error')
-    .mockImplementationOnce(() => undefined)
+    .mockImplementation(() => undefined)
 
   try {
     const response = await fetch(`${base}/api/chat`, {
@@ -459,7 +486,7 @@ it('пишет исходную ошибку хранилища со стеко�
     })
 
     expect(response.status).toBe(502)
-    expect(log).toHaveBeenCalledExactlyOnceWith(
+    expect(log).toHaveBeenCalledWith(
       '[chat.request]',
       expect.objectContaining({
         stage: 'save_user_message',
@@ -467,6 +494,16 @@ it('пишет исходную ошибку хранилища со стеко�
         messageId: expect.any(String),
       }),
       failure,
+    )
+    expect(log).toHaveBeenCalledWith(
+      '[chat.request.failed]',
+      expect.objectContaining({
+        status: 502,
+        stage: 'save_user_message',
+        chatDialogueId: await requireDialogue(storage, token),
+        answerId: expect.any(String),
+      }),
+      expect.objectContaining({ message: failure.message, cause: failure }),
     )
     expect(await response.json()).toMatchObject({ error: failure.message })
     expect(failure.stack).toContain('EACCES')
@@ -740,6 +777,7 @@ const postMessage = (base: string, message = 'Test error'): Promise<Response> =>
 
 it('logs the incoming message and a failed answer when configuration is missing', async () => {
   const base = await configure()
+  silentServerErrors()
   vi.stubEnv('CHAT_API_KEY', '')
   const response = await postMessage(base)
   const body = await response.json()
@@ -754,6 +792,7 @@ it('logs the incoming message and a failed answer when configuration is missing'
 it.each(['broken-stream', 'stream-error', 'connection-error', 'rate-limit'])(
   'persists an identifiable error for %s',
   async (failure) => {
+    silentServerErrors()
     const provider = express()
     provider.post('/chat/completions', (req, res) => {
       if (failure === 'connection-error') {
@@ -828,6 +867,7 @@ it('logs a concurrent rejected message without overwriting the active conversati
 })
 
 it('records timeout as an unsuccessful answer', async () => {
+  silentServerErrors()
   const provider = express()
   provider.post('/chat/completions', (_req, res) => {
     res.setHeader('Content-Type', 'text/event-stream')
@@ -907,6 +947,7 @@ it('preserves the current page URL with the user message', async () => {
 it.each([true, false])(
   'сохраняет последний usage без повторного подсчёта, завершение: %s',
   async (completed) => {
+    silentServerErrors()
     const provider = express()
     provider.use(express.json())
     provider.post('/chat/completions', (req, res) => {
@@ -963,6 +1004,7 @@ it('не подменяет отсутствующие счётчики нуля
 it.each([true, false])(
   'сохраняет отказ провайдера в режиме stream=%s',
   async (stream) => {
+    silentServerErrors()
     const provider = express()
     provider.post('/chat/completions', (_req, res) =>
       res.status(429).json({ error: 'Лимит' }),
@@ -989,6 +1031,7 @@ it.each([true, false])(
 it.each(['{', '{"choices":[]}', '{"error":{"message":"Ошибка"}}'])(
   'отклоняет некорректный JSON-ответ модели: %s',
   async (body) => {
+    silentServerErrors()
     const provider = express()
     provider.post('/chat/completions', (_req, res) =>
       res.type('application/json').send(body),

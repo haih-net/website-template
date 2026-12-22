@@ -48,3 +48,59 @@ it('сохраняет исходную ошибку провайдера для
     cause,
   })
 })
+
+it('переносит этап, код и идентификатор ответа из ошибки сервера', async () => {
+  const payload = {
+    success: false,
+    error: 'Помощник занят',
+    stage: 'provider_request',
+    code: 'BUSY',
+    id: 'answer-1',
+  }
+
+  await expect(
+    collect(`data: ${JSON.stringify(payload)}\n\n`),
+  ).rejects.toMatchObject({
+    message: 'Помощник занят',
+    details: {
+      side: 'server',
+      stage: 'provider_request',
+      code: 'BUSY',
+      answerId: 'answer-1',
+    },
+  })
+})
+
+it('обрыв потока относит к сбою соединения', async () => {
+  await expect(
+    collect('data: {"choices":[{"delta":{"content":"Часть"}}]}\n\n'),
+  ).rejects.toMatchObject({
+    message: 'Соединение прервано до завершения ответа',
+    details: { side: 'transport' },
+  })
+})
+
+it('сбой чтения потока относит к сбою соединения', async () => {
+  const stream = new ReadableStream<Uint8Array>({
+    pull() {
+      throw new Error('socket hang up')
+    },
+  })
+
+  await expect(readCompletionStream(stream).next()).rejects.toMatchObject({
+    message: 'Соединение прервано до завершения ответа',
+    details: { side: 'transport', detail: 'socket hang up' },
+  })
+})
+
+it('отмена чтения остаётся отменой, а не ошибкой соединения', async () => {
+  const stream = new ReadableStream<Uint8Array>({
+    pull() {
+      throw new DOMException('Отменено', 'AbortError')
+    },
+  })
+
+  await expect(readCompletionStream(stream).next()).rejects.toMatchObject({
+    name: 'AbortError',
+  })
+})

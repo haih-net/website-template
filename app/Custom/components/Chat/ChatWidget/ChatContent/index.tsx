@@ -127,6 +127,7 @@ export const ChatContent: React.FC = () => {
               id={msg.id}
               isUser={msg.isUser}
               text={msg.text}
+              error={msg.error}
             />
           ))}
           {showTypingIndicator && (

@@ -4,6 +4,7 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { ChatProvider, useChatContext } from '.'
 import { sendMessageStream } from '../../lib/streamClient'
+import { ChatRequestError } from '../../lib/errors'
 import { recordStatistics } from 'app/components/Statistics'
 
 const { createAccessToken } = vi.hoisted(() => ({ createAccessToken: vi.fn() }))
@@ -76,11 +77,8 @@ it.each(['callback', 'throw', 'partial', 'abort', 'success'])(
     )
     const failed = !['abort', 'success'].includes(mode)
     expect(recordStatistics).toHaveBeenCalledTimes(mode === 'abort' ? 1 : 2)
-    expect(
-      result.current.messages.filter(
-        (m) => m.text === 'Что-то пошло не так. Попробуйте ещё раз.',
-      ),
-    ).toHaveLength(failed ? 1 : 0)
+    const errorEntries = result.current.messages.filter((m) => m.error)
+    expect(errorEntries).toHaveLength(failed ? 1 : 0)
     if (mode === 'success') {
       expect(recordStatistics).toHaveBeenLastCalledWith(
         'chat.message.received',
@@ -95,7 +93,19 @@ it.each(['callback', 'throw', 'partial', 'abort', 'success'])(
     if (failed) {
       const calls = vi.mocked(recordStatistics).mock.calls
       expect(calls[1][1].messageId).toBe(calls[0][1].messageId)
-      expect(result.current.messages).toHaveLength(2)
+      // Ошибка добавляется отдельной записью: частичный ответ остаётся на месте.
+      expect(result.current.messages).toHaveLength(mode === 'partial' ? 3 : 2)
+      expect(result.current.messages.at(-1)?.error).toEqual({
+        message: 'offline',
+        side: 'client',
+      })
+      if (mode === 'partial') {
+        expect(result.current.messages[1]).toMatchObject({
+          text: 'Часть ответа',
+          isUser: false,
+        })
+        expect(result.current.messages[1].error).toBeUndefined()
+      }
     }
     expect(result.current.isLoading).toBe(false)
   },
@@ -172,7 +182,51 @@ it('preserves the complete question and error in statistics', async () => {
     expect.objectContaining({
       message: message.trim(),
       status: 'failed',
-      error: { name: 'Error', message: error },
+      error: expect.objectContaining({ name: 'Error', message: error }),
+    }),
+  )
+})
+
+it('сохраняет ответ и переносит детали серверной ошибки в отдельную запись', async () => {
+  vi.mocked(sendMessageStream).mockImplementation(
+    async (_text, _session, callbacks) => {
+      callbacks.onChunk('Частичный ответ')
+      callbacks.onError(
+        new ChatRequestError({
+          message: 'Insufficient credits',
+          side: 'server',
+          stage: 'provider_request',
+          status: 502,
+          answerId: 'answer-1',
+        }),
+      )
+    },
+  )
+  const { result } = renderHook(useChatContext, { wrapper })
+  await act(async () => {
+    await result.current.submitMessage('Вопрос')
+  })
+  expect(result.current.messages.map(({ text }) => text)).toEqual([
+    'Вопрос',
+    'Частичный ответ',
+    'Insufficient credits',
+  ])
+  expect(result.current.messages[2].error).toEqual({
+    message: 'Insufficient credits',
+    side: 'server',
+    stage: 'provider_request',
+    status: 502,
+    answerId: 'answer-1',
+  })
+  expect(recordStatistics).toHaveBeenLastCalledWith(
+    'chat.message.error',
+    expect.objectContaining({
+      error: expect.objectContaining({
+        side: 'server',
+        stage: 'provider_request',
+        status: 502,
+        answerId: 'answer-1',
+      }),
     }),
   )
 })

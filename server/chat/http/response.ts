@@ -1,13 +1,24 @@
 import { once } from 'node:events'
 import type { Response } from 'express'
 import { chatErrorMessage } from '../../../app/Custom/components/Chat/lib/errors'
+import { logServerError } from '../../errorLogging'
 import { AgentError } from '../agent/errors'
 import type { AgentEvent, AgentResult } from '../agent/types'
+
+// Обрыв соединения клиентом — действие пользователя, а не сбой сервера.
+export const CLIENT_DISCONNECT = 'Клиент закрыл соединение'
+
+export interface ChatFailureContext {
+  chatDialogueId?: string | null
+  messageId?: string
+  endpoint?: string
+  details?: Record<string, unknown>
+}
 
 export interface ChatResponse {
   event: (event: AgentEvent, signal: AbortSignal) => Promise<void>
   finish: (result: AgentResult) => Promise<void>
-  fail: (error: unknown) => void
+  fail: (error: unknown, context?: ChatFailureContext) => void
 }
 
 export function createChatResponse(
@@ -60,26 +71,48 @@ export function createChatResponse(
       await write('[DONE]')
       res.end()
     },
-    fail: (error) => {
+    fail: (error, context = {}) => {
+      const status = error instanceof AgentError ? error.status : 502
+      const message = chatErrorMessage(error, 'Не удалось связаться с моделью')
+      const answerId = error instanceof AgentError ? error.answerId : undefined
+      const code = error instanceof AgentError ? error.code : undefined
+      const stage = error instanceof AgentError ? error.stage : undefined
+      const abortReason =
+        signal.reason instanceof Error ? signal.reason.message : undefined
+
+      const clientDisconnected = abortReason === CLIENT_DISCONNECT
+      if ((status >= 500 || status === 429) && !clientDisconnected) {
+        logServerError('chat.request.failed', error, {
+          ...context.details,
+          status,
+          code,
+          stage,
+          answerId,
+          endpoint: context.endpoint,
+          chatDialogueId: context.chatDialogueId,
+          messageId: context.messageId,
+          headersSent: res.headersSent,
+          clientDisconnected: res.destroyed,
+          abortReason,
+        })
+      }
       if (res.destroyed) {
         return
       }
-      const message = chatErrorMessage(error, 'Не удалось связаться с моделью')
-      const id = error instanceof AgentError ? error.answerId : undefined
-      const code = error instanceof AgentError ? error.code : undefined
-      if (res.headersSent) {
-        res.end(
-          `data: ${JSON.stringify({ id, success: false, error: { message } })}\n\n`,
-        )
-      } else {
-        res
-          .status(error instanceof AgentError ? error.status : 502)
-          .json(
-            id
-              ? { error: message, id, success: false, code }
-              : { error: message, code },
-          )
+      // Детали ошибки уходят клиенту: по ним видно сторону и этап сбоя.
+      const payload = {
+        success: false,
+        error: message,
+        ...(answerId ? { id: answerId } : {}),
+        ...(code ? { code } : {}),
+        ...(stage ? { stage } : {}),
       }
+
+      if (res.headersSent) {
+        res.end(`data: ${JSON.stringify(payload)}\n\n`)
+        return
+      }
+      res.status(status).json(payload)
     },
   }
 }

@@ -1,5 +1,19 @@
 import { readCodexEvent, type CodexStreamEvent } from './codexEvents'
-import { chatErrorMessage } from './errors'
+import { ChatRequestError, chatErrorMessage } from './errors'
+
+const readField = (value: unknown, key: string): string | undefined => {
+  if (!value || typeof value !== 'object' || !(key in value)) {
+    return
+  }
+  const field = (value as Record<string, unknown>)[key]
+  if (typeof field === 'string' && field.trim()) {
+    return field
+  }
+  if (typeof field === 'number' && Number.isFinite(field)) {
+    return String(field)
+  }
+  return undefined
+}
 
 export async function* readCompletionStream(
   body: ReadableStream<Uint8Array>,
@@ -23,9 +37,25 @@ export async function* readCompletionStream(
       completed = true
       return
     }
-    const value: unknown = JSON.parse(payload)
+    let value: unknown
+    try {
+      value = JSON.parse(payload)
+    } catch (error) {
+      throw new ChatRequestError(
+        {
+          message: 'Сервер прислал некорректный потоковый ответ',
+          side: 'server',
+          detail: payload.slice(0, 200),
+        },
+        { cause: error },
+      )
+    }
     if (!value || typeof value !== 'object') {
-      throw new Error('Некорректный ответ модели')
+      throw new ChatRequestError({
+        message: 'Некорректный ответ модели',
+        side: 'server',
+        detail: payload.slice(0, 200),
+      })
     }
     if ('codexEvent' in value) {
       onCodexEvent?.(readCodexEvent(value.codexEvent))
@@ -41,8 +71,14 @@ export async function* readCompletionStream(
           : undefined,
     })
     if ('error' in value && value.error) {
-      throw new Error(
-        chatErrorMessage(value.error, 'Ошибка при генерации ответа'),
+      throw new ChatRequestError(
+        {
+          message: chatErrorMessage(value.error, 'Ошибка при генерации ответа'),
+          side: 'server',
+          code: readField(value, 'code') ?? readField(value.error, 'code'),
+          stage: readField(value, 'stage'),
+          answerId: readField(value, 'id'),
+        },
         { cause: value.error },
       )
     }
@@ -54,7 +90,15 @@ export async function* readCompletionStream(
       return
     }
     if ('finish_reason' in choice && choice.finish_reason === 'error') {
-      throw new Error('Ответ модели прерван', { cause: value })
+      throw new ChatRequestError(
+        {
+          message: 'Ответ модели прерван',
+          side: 'server',
+          stage: readField(value, 'stage'),
+          answerId: readField(value, 'id'),
+        },
+        { cause: value },
+      )
     }
     if (
       !('delta' in choice) ||
@@ -74,12 +118,32 @@ export async function* readCompletionStream(
 
   try {
     while (!completed) {
-      const { done, value } = await reader.read()
+      let chunk: ReadableStreamReadResult<Uint8Array>
+      try {
+        chunk = await reader.read()
+      } catch (error) {
+        // Отмена запроса пользователем — не ошибка соединения.
+        if (error instanceof Error && error.name === 'AbortError') {
+          throw error
+        }
+        throw new ChatRequestError(
+          {
+            message: 'Соединение прервано до завершения ответа',
+            side: 'transport',
+            detail: error instanceof Error ? error.message : String(error),
+          },
+          { cause: error },
+        )
+      }
+      const { done, value } = chunk
       buffer += done
         ? decoder.decode()
         : decoder.decode(value, { stream: true })
       if (buffer.length > 1_000_000) {
-        throw new Error('Слишком большой фрагмент ответа')
+        throw new ChatRequestError({
+          message: 'Слишком большой фрагмент ответа',
+          side: 'client',
+        })
       }
       let newline: number
       while ((newline = buffer.indexOf('\n')) >= 0) {
@@ -106,7 +170,10 @@ export async function* readCompletionStream(
           yield text
         }
         if (!completed) {
-          throw new Error('Соединение прервано до завершения ответа')
+          throw new ChatRequestError({
+            message: 'Соединение прервано до завершения ответа',
+            side: 'transport',
+          })
         }
       }
     }

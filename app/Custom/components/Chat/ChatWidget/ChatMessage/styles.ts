@@ -13,6 +13,12 @@ export const MessageStyled = styled.div`
   color: #1f2937;
   border-bottom-left-radius: 6px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  &[data-error='true'] {
+    background: #fef3f2;
+    border: 1px solid #fecdca;
+    box-shadow: none;
+  }
+
   ${MarkdownStyled} img {
     max-width: min(100%, 420px);
     max-height: 420px;
@@ -110,5 +116,49 @@ export const MessageStyled = styled.div`
         }
       }
     }
+  }
+`
+
+export const ErrorBody = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+`
+
+export const ErrorTitle = styled.strong`
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #b42318;
+`
+
+export const ErrorText = styled.p`
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: #7a271a;
+  overflow-wrap: anywhere;
+`
+
+export const ErrorMeta = styled.dl`
+  margin: 2px 0 0;
+  display: grid;
+  gap: 2px;
+  font-size: 0.75rem;
+`
+
+export const ErrorMetaRow = styled.div`
+  display: flex;
+  gap: 6px;
+
+  dt {
+    flex: 0 0 auto;
+    color: #98a2b3;
+  }
+
+  dd {
+    margin: 0;
+    color: #667085;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    overflow-wrap: anywhere;
   }
 `

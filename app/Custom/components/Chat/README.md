@@ -6,7 +6,9 @@ The `/ai` page renders `ChatContent`; other pages show a floating widget or, aft
 
 Отсутствующий, пустой, поддельный или отозванный токен отклоняется до сохранения сообщения: HTTP 401 с `INVALID_ACCESS_TOKEN`. Общий клиентский механизм выполняет максимум три попытки, включая первоначальную: повторяет получение при сетевой/GraphQL-ошибке или некорректном ответе выдачи, а после `INVALID_ACCESS_TOKEN` сбрасывает токен и получает новый. Пользователь видит ошибку только после исчерпания попыток. Функцию выдачи получают из сгенерированного `useCreateAccessTokenMutation` в React-компоненте и явно передают в `withAccessToken`. Helper не создаёт Apollo-клиент; сам вызов хука не отправляет запрос. Параллельные действия разделяют получение токена; отмена одного не отменяет остальные. Другие ошибки действия и ошибки после начала ответа не вызывают повторной отправки сообщения. Пользовательский JWT не сбрасывается.
 
-Express calls a Chat Completions-compatible API and delivers text through SSE. Browser cancellation cancels the provider request. A stream interrupted before `[DONE]` is an error. Network chunks are buffered until a complete SSE event is available before parsing JSON; splitting an event across network chunks does not invalidate its JSON.
+Express calls a Chat Completions-compatible API and delivers text through SSE. Browser cancellation cancels the provider request. A stream interrupted before `[DONE]` is an error.
+
+Ошибка не стирает уже показанный ответ: частичный текст остаётся в диалоге, а ошибка добавляется следующей записью. В записи видны текст ошибки, сторона (`клиент`, `сервер`, `соединение`), этап серверной обработки, код, HTTP-статус и идентификатор ответа. Те же поля уходят в статистику `chat.message.error`. Сбои сервера со статусом 5xx и 429 дополнительно пишутся в консоль сервера (`[chat.request.failed]`); отказы 4xx и обрыв соединения клиентом туда не попадают. Контракт деталей описан в [wiki/backend/errors.md](../../../../wiki/backend/errors.md). Network chunks are buffered until a complete SSE event is available before parsing JSON; splitting an event across network chunks does not invalidate its JSON.
 
 ## Configuration
 

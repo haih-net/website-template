@@ -43,6 +43,7 @@ export class ChatAgent {
         undefined,
         { cause: error },
         authStatus === 401 ? 'INVALID_ACCESS_TOKEN' : undefined,
+        'verify_token',
       )
     }
     let context: AgentContext<S> = { ...input, chatDialogueId }
@@ -51,7 +52,14 @@ export class ChatAgent {
       context.signal,
     )
     if (!content.trim() || content.length > 16000) {
-      throw new AgentError('Некорректное сообщение', 400)
+      throw new AgentError(
+        'Некорректное сообщение',
+        400,
+        undefined,
+        undefined,
+        undefined,
+        'validate_message',
+      )
     }
     const { storage, pageUrl } = context
     const stream = options.stream ?? true
@@ -329,6 +337,8 @@ export class ChatAgent {
         failureStatus,
         answerId,
         { cause: error },
+        undefined,
+        stage,
       )
     } finally {
       scope.dispose()

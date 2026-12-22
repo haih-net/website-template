@@ -358,3 +358,56 @@ it('использует тот же доступ в режиме Codex и во�
     vi.resetModules()
   }
 })
+
+it('передаёт детали ошибки сервера: статус, этап и идентификатор ответа', async () => {
+  localStorage.setItem(ACCESS_TOKEN, 'signed-token')
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      Response.json(
+        {
+          success: false,
+          error: 'Insufficient credits',
+          stage: 'provider_request',
+          id: 'answer-7',
+        },
+        { status: 502 },
+      ),
+    ),
+  )
+  const callbacks = { onChunk: vi.fn(), onDone: vi.fn(), onError: vi.fn() }
+  await sendMessageStream('Вопрос', 'session', callbacks)
+  expect(callbacks.onError).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: 'Insufficient credits',
+      details: {
+        message: 'Insufficient credits',
+        side: 'server',
+        status: 502,
+        stage: 'provider_request',
+        answerId: 'answer-7',
+      },
+    }),
+  )
+  expect(callbacks.onDone).not.toHaveBeenCalled()
+})
+
+it('отличает обрыв соединения от ответа сервера', async () => {
+  localStorage.setItem(ACCESS_TOKEN, 'signed-token')
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+  )
+  const callbacks = { onChunk: vi.fn(), onDone: vi.fn(), onError: vi.fn() }
+  await sendMessageStream('Вопрос', 'session', callbacks)
+  expect(callbacks.onError).toHaveBeenCalledWith(
+    expect.objectContaining({
+      message: 'Не удалось соединиться с сервером',
+      details: {
+        message: 'Не удалось соединиться с сервером',
+        side: 'transport',
+        detail: 'Failed to fetch',
+      },
+    }),
+  )
+})

@@ -9,12 +9,12 @@ import {
 } from '../../chat/storage'
 import { createChatMessages } from '../../chat/messages'
 import { parsePageUrl } from '../../chat/pageContext'
-import { createChatResponse } from '../../chat/http/response'
+import { CLIENT_DISCONNECT, createChatResponse } from '../../chat/http/response'
 import { createAgentContext, type AgentContext } from '../../chat/agent/context'
 import { buildSystemMessage } from '../../chat/systemMessage'
 import { executeTool } from '../../chat/agent/helpers/executeTool'
 import { resolveToolAccess, toolAccessKey } from '../../chat/tools/access'
-import { logDevError } from '../../errorLogging'
+import { logDevError, logServerError } from '../../errorLogging'
 import { saveCodexDialog } from '../../schema/types/CodexDialog/helpers/saveCodexDialog'
 import type { CodexDialogRecord } from '../../schema/types/CodexDialog/interfaces'
 import {
@@ -60,7 +60,7 @@ export function setupCodexRunChat(
         userId,
       )
     } catch (error) {
-      logDevError('codex.run.token', error)
+      logServerError('codex.run.token', error)
       res.status(503).json({ error: 'Не удалось проверить доступ к сайту' })
       return
     }
@@ -85,16 +85,27 @@ export function setupCodexRunChat(
       return
     }
     if (active.size >= maxProcesses) {
+      logServerError(
+        'codex.run.busy',
+        new Error('Помощник занят: исчерпан лимит процессов Codex'),
+        { active: active.size, maxProcesses },
+      )
       res.status(429).json({ error: 'Помощник занят' })
       return
     }
     active.add(chatDialogueId)
 
     const controller = new AbortController()
-    const disconnect = (): void => controller.abort(new Error('Запрос прерван'))
+    const disconnect = (): void =>
+      controller.abort(new Error(CLIENT_DISCONNECT))
+
+    const timeoutMs = Number(process.env.CODEX_RUN_TIMEOUT_MS || 120000)
     const timeout = setTimeout(
-      disconnect,
-      Number(process.env.CODEX_RUN_TIMEOUT_MS || 120000),
+      () =>
+        controller.abort(
+          new Error(`Истёк таймаут ответа Codex (${timeoutMs / 1000} секунд)`),
+        ),
+      timeoutMs,
     )
 
     res.on('close', disconnect)
@@ -214,7 +225,13 @@ export function setupCodexRunChat(
       })
 
       void done.catch(() => undefined)
-      const abort = (): void => fail(new Error('Запрос прерван'))
+      const abort = (): void =>
+        fail(
+          controller.signal.reason instanceof Error
+            ? controller.signal.reason
+            : new Error('Запрос прерван'),
+        )
+
       controller.signal.addEventListener('abort', abort, { once: true })
       client.onClose = fail
       client.onRequest = async (request) => {
@@ -335,7 +352,6 @@ export function setupCodexRunChat(
       answerSaved = true
       await delivery.finish({ id, success: true, content, usage: {} })
     } catch (error) {
-      logDevError('codex.run.message', error, { threadId })
       if (userSaved && !answerSaved) {
         try {
           await storage.append(chatDialogueId, {
@@ -351,13 +367,18 @@ export function setupCodexRunChat(
             }),
           })
         } catch (storageError) {
-          logDevError('codex.run.save_error', storageError, {
+          logServerError('codex.run.save_error', storageError, {
             chatDialogueId,
             messageId,
           })
         }
       }
-      delivery.fail(error)
+      delivery.fail(error, {
+        chatDialogueId,
+        messageId,
+        endpoint: 'codex-run',
+        details: { threadId },
+      })
     } finally {
       if (client && turnId && !completed) {
         await client

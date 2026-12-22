@@ -8,8 +8,8 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import express, { type Express } from 'express'
 import { connectCodex, type CodexConnection } from './helpers/connectCodex'
-import { createChatResponse } from '../chat/http/response'
-import { logDevError } from '../errorLogging'
+import { CLIENT_DISCONNECT, createChatResponse } from '../chat/http/response'
+import { logDevError, logServerError } from '../errorLogging'
 import { resumeThread } from './helpers/resumeThread'
 
 export function setupCodexChat(
@@ -39,7 +39,7 @@ export function setupCodexChat(
         userId,
       )
     } catch (error) {
-      logDevError('codex.token', error)
+      logServerError('codex.token', error)
       res.status(503).json({ error: 'Не удалось проверить доступ к сайту' })
       return
     }
@@ -65,8 +65,15 @@ export function setupCodexChat(
     }
     active.add(chatDialogueId)
     const controller = new AbortController()
-    const disconnect = (): void => controller.abort(new Error('Запрос прерван'))
-    const timeout = setTimeout(disconnect, 120000)
+    const disconnect = (): void =>
+      controller.abort(new Error(CLIENT_DISCONNECT))
+
+    const timeout = setTimeout(
+      () =>
+        controller.abort(new Error('Истёк таймаут ответа Codex (120 секунд)')),
+      120000,
+    )
+
     res.on('close', disconnect)
     const delivery = createChatResponse(
       res,
@@ -152,7 +159,13 @@ export function setupCodexChat(
 
       // Обработчик нужен до turn/start: соединение может оборваться раньше ответа.
       void done.catch(() => undefined)
-      const abort = (): void => fail(new Error('Запрос прерван'))
+      const abort = (): void =>
+        fail(
+          controller.signal.reason instanceof Error
+            ? controller.signal.reason
+            : new Error('Запрос прерван'),
+        )
+
       controller.signal.addEventListener('abort', abort, { once: true })
       client.onClose = fail
       client.onEvent = (event) => {
@@ -245,7 +258,6 @@ export function setupCodexChat(
       answerSaved = true
       await delivery.finish({ id, success: true, content, usage: {} })
     } catch (error) {
-      logDevError('codex.message', error, { threadId })
       if (userSaved && !answerSaved) {
         try {
           await storage.append(chatDialogueId, {
@@ -261,13 +273,18 @@ export function setupCodexChat(
             }),
           })
         } catch (storageError) {
-          logDevError('codex.save_error', storageError, {
+          logServerError('codex.save_error', storageError, {
             chatDialogueId,
             messageId,
           })
         }
       }
-      delivery.fail(error)
+      delivery.fail(error, {
+        chatDialogueId,
+        messageId,
+        endpoint: 'codex',
+        details: { threadId },
+      })
     } finally {
       if (client && turnId && !completed) {
         await client

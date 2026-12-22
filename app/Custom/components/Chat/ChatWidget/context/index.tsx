@@ -17,6 +17,7 @@ import { useMediaQuery } from 'app/Custom/hooks/useMediaQuery'
 import { useSnackbar } from 'app/Custom/hooks/useSnackbar'
 import type { CodexStreamEvent } from '../../lib/codexEvents'
 import { sendMessageStream } from '../../lib/streamClient'
+import { chatErrorDetails } from '../../lib/errors'
 import { recordStatistics } from 'app/components/Statistics'
 import { useLocation } from 'react-router'
 
@@ -188,28 +189,32 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({
         }
         finished = true
         if (error.name !== 'AbortError') {
+          const details = chatErrorDetails(error)
           recordStatistics('chat.message.error', {
             ...statisticsData,
             status: 'failed',
             sessionId,
-            error: { name: error.name, message: error.message },
+            error: {
+              name: error.name,
+              message: error.message,
+              side: details.side,
+              code: details.code,
+              stage: details.stage,
+              status: details.status,
+              answerId: details.answerId,
+            },
           })
-          snackbar?.addMessage(error.message, { variant: 'error' })
-          const failedMessageId = streamingMessageIdRef.current
+          snackbar?.addMessage(details.message, { variant: 'error' })
+          // Уже показанный текст ответа остаётся в диалоге:
+          // ошибка добавляется отдельной записью с деталями.
           const errorMessage: ChatMessage = {
-            id: failedMessageId || `${messageId}_error`,
-            text: 'Что-то пошло не так. Попробуйте ещё раз.',
+            id: `${messageId}_error`,
+            text: details.message,
             isUser: false,
-            failed: true,
+            error: details,
           }
 
-          setMessages((prev) =>
-            failedMessageId
-              ? prev.map((msg) =>
-                  msg.id === failedMessageId ? errorMessage : msg,
-                )
-              : [...prev, errorMessage],
-          )
+          setMessages((prev) => [...prev, errorMessage])
         }
         streamingMessageIdRef.current = null
         abortControllerRef.current = null
