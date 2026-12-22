@@ -17,12 +17,21 @@ import {
 import { ApolloProvider } from '@apollo/client/react'
 import { MetaMaskAuth } from './index'
 
+const featureFlags = vi.hoisted(() => ({ metamaskEnabled: true }))
+
+vi.mock('app/Custom/interfaces', () => ({
+  get AUTH_PROVIDERS_METAMASK_ENABLED() {
+    return featureFlags.metamaskEnabled
+  },
+}))
+
 const address = '0x1234567890123456789012345678901234567890'
 const message = 'Подпишите сообщение для входа на сайт'
 afterEach(() => {
   cleanup()
   delete window.ethereum
   localStorage.clear()
+  featureFlags.metamaskEnabled = true
 })
 
 function setup(registrationError = false) {
@@ -89,6 +98,13 @@ function installWallet() {
 }
 
 describe('MetaMask sign in', () => {
+  it('renders nothing when the MetaMask provider is disabled', () => {
+    featureFlags.metamaskEnabled = false
+    const { operations } = setup()
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(operations).not.toHaveBeenCalled()
+  })
+
   it('shows a useful error when MetaMask is not installed', () => {
     const { operations } = setup()
     fireEvent.click(screen.getByRole('button'))
